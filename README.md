@@ -10,7 +10,7 @@
 
 ### Cách 1 — Tải bản chơi ngay từ Google Drive
 
-**Link tải Google Drive: [SẼ CẬP NHẬT]**
+**Link tải Google Drive: [[Neon-Siege]](https://drive.google.com/drive/folders/1Uk1kKAvubX5XanD6Hkb7ZfqcR6289M3R?usp=sharing)**
 
 Tải và giải nén, sau đó mở `Neon-Siege.exe`. Không cần cài Python. Giữ nguyên **toàn bộ thư mục game**, bao gồm `_internal/`; không tách riêng EXE. Đặt game ở thư mục có quyền ghi để lưu tiến trình.
 
