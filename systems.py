@@ -1,0 +1,381 @@
+"""Run progression, finite encounters, fabrication and accessory combat."""
+import math
+import random
+import pygame
+import savegame
+import progression
+from progression import UPGRADES, SHIP_COSTS, PARENTS
+from ships import SHIPS, EVOLUTION_LEVELS
+from campaign import Enemy
+from loot import ExperienceGem, Pickup
+
+V = pygame.Vector2
+
+
+class SurvivalSystems:
+    def init_systems(self):
+        self.perks = {}
+        self.perk_choices = []
+        self.lives = 3
+        self.wave = self.spawned = self.total_spawned = 0
+        self.wave_delay = self.clear_timer = 0.0
+        self.boss_summon = 6.0
+        self.cloak_time = 0.0
+        self.cloak_clock = 8.0
+        self.support_clock = 0.0
+        self.dash_cooldown = self.dash_remaining = 0.0
+        self.dash_power = 1.0
+        self.dash_direction = V(1, 0)
+        self.dash_hits = set()
+        self.xp_gems = []
+        self.support_beams = []
+        self.shake_timer = 0.0
+        self.fan_flash = 0.0
+        self.dash_contact_frame = False
+        self.reset_weapon_motion()
+
+    def reset_weapon_motion(self):
+        self.burst_remaining = 0
+        self.burst_timer = 0.0
+        self.burst_ship = ""
+        self.burst_direction = V(1, 0)
+        self.thrust_flash = 0.0
+        self.thrust_direction = V(1, 0)
+        self.firing = False
+        self.fan_hold = 0.0
+
+    def systems_snapshot(self, enemies):
+        state = {key: getattr(self, key) for key in progression.default_systems()}
+        indices = {id(enemy): index for index, enemy in enumerate(enemies)}
+        state.update(perks=dict(self.perks), perk_choices=list(self.perk_choices),
+                     dash_direction=list(self.dash_direction),
+                     dash_hits=[indices[key] for key in self.dash_hits if key in indices],
+                     xp_gems=[dict(pos=list(gem.pos), value=gem.value, life=gem.life, phase=gem.phase)
+                              for gem in self.xp_gems if gem.life > 0])
+        return state
+
+    def restore_systems(self, state, enemies):
+        for name in progression.default_systems():
+            if name not in ("dash_direction", "dash_hits", "xp_gems"):
+                setattr(self, name, state[name].copy() if isinstance(state[name], (dict, list)) else state[name])
+        self.dash_direction = V(state["dash_direction"])
+        self.dash_hits = {id(enemies[index]) for index in state["dash_hits"]}
+        self.xp_gems = []
+        for record in state["xp_gems"]:
+            gem = ExperienceGem(record["pos"], record["value"])
+            gem.life, gem.phase = record["life"], record["phase"]
+            self.xp_gems.append(gem)
+        self.support_beams = []
+        self.shake_timer = self.fan_flash = 0.0
+        self.dash_contact_frame = False
+        self.reset_weapon_motion()
+
+    def armor_value(self):
+        return SHIPS[self.ship_id]["armor"] + self.perks.get("armor", 0) * 20
+
+    def move_speed(self):
+        return SHIPS[self.ship_id]["move_speed"] * (1 + .08 * self.perks.get("speed", 0))
+
+    def pickup_radius(self):
+        return 28 + self.perks.get("magnet", 0) * 8
+
+    def save_profile(self, candidate=None):
+        if self.profile_error:
+            self.workshop_status = self.profile_error
+            return False
+        try:
+            savegame.write(self.profile_path, self.profile if candidate is None else candidate)
+            return True
+        except savegame.SaveError as exc:
+            self.workshop_status = str(exc)
+            return False
+
+    def award_parts(self, amount):
+        self.currency = min(100_000_000, self.currency + int(amount))
+
+    def craft_ship(self, ship_id):
+        if ship_id not in SHIPS or self.profile_error:
+            return False
+        if ship_id in self.profile["crafted"]:
+            self.workshop_status = "Hull already unlocked."
+            return False
+        parent = PARENTS.get(ship_id)
+        if parent and parent not in self.profile["crafted"]:
+            self.workshop_status = "Unlock " + SHIPS[parent]["name"] + " first."
+            return False
+        required = progression.recipe(ship_id)
+        if any(self.profile["components"].get(key, 0) < count for key, count in required.items()):
+            self.workshop_status = "Buy this hull's frame, weapon and core at a station, then retreat to secure them."
+            return False
+        cargo = dict(self.profile["components"])
+        for key, count in required.items():
+            cargo[key] -= count
+            if not cargo[key]:
+                del cargo[key]
+        candidate = dict(self.profile, components=cargo, crafted=self.profile["crafted"] + [ship_id])
+        if not self.save_profile(candidate):
+            return False
+        self.profile = candidate
+        self.workshop_status = SHIPS[ship_id]["name"] + " unlocked. Deploy at an XP tier milestone."
+        self.audio.play("evolve")
+        return True
+
+    def evolution_options(self):
+        next_tier = SHIPS[self.ship_id]["tier"] + 1
+        if next_tier > min(2, self.level // 10):
+            return ()
+        branches = next((tree[self.ship_id] for tree in EVOLUTION_LEVELS.values() if self.ship_id in tree), ())
+        return tuple(name for name in branches if name in self.profile["crafted"])
+
+    def select_upgrade(self, name):
+        if self.mode != "upgrade" or name not in self.perk_choices:
+            return
+        if self.perks.get(name, 0) >= UPGRADES[name]["limit"]:
+            return
+        self.perks[name] = self.perks.get(name, 0) + 1
+        self.perk_choices = []
+        self.sync_health()
+        self.max_shield = SHIPS[self.ship_id].get("max_shield", 0) + self.perks.get("shield", 0)
+        if name == "shield":
+            self.shield = min(self.max_shield, self.shield + 1)
+        self.audio.play("evolve")
+        self.change_mode("playing")
+
+    def skip_evolution(self):
+        if self.mode == "evolution":
+            self.upgrade_choices = ()
+            self.change_mode("playing")
+
+    def drop_xp(self, amount, position):
+        if self.level >= progression.MAX_LEVEL:
+            return
+        if len(self.xp_gems) >= 500:
+            gem = min(self.xp_gems, key=lambda item: (item.pos - position).length_squared())
+            gem.value = min(1_000_000, gem.value + int(amount))
+            gem.life = 60
+        else:
+            self.xp_gems.append(ExperienceGem(position, amount))
+
+    def update_xp_gems(self, dt):
+        for gem in self.xp_gems:
+            gem.update(dt, self.player, self.pickup_radius())
+            if gem.life > 0 and (gem.pos - self.player).length_squared() < (self.player_radius + 8) ** 2:
+                gem.life = 0
+                self.add_xp(gem.value, self.player)
+                if self.mode != "playing":
+                    break
+        self.xp_gems = [gem for gem in self.xp_gems if gem.life > 0]
+
+    def spawn_enemy(self, kind, position=None, fragment=False):
+        enemy = Enemy(kind=kind, chapter=self.stage.chapter, position=position if position is not None else self.enemy_spawn_position(), fragment=fragment)
+        scale = 1 + self.stage_index * .045
+        enemy.max_hp *= scale
+        enemy.hp = enemy.max_hp
+        enemy.speed *= 1 + self.stage_index * .004
+        enemy.xp = max(1, round(enemy.xp * .38 * (1 + self.stage_index * .008)))
+        toward = self.player - enemy.pos
+        enemy.facing = toward.normalize() if toward.length_squared() else V(1, 0)
+        self.enemies.append(enemy)
+        return enemy
+
+    def summon_reinforcements(self, copies=2):
+        if (self.boss is None or self.boss.hp <= 0 or self.boss.stun_time > 0
+                or self.boss_summon > 0 or any(e.hp > 0 for e in self.enemies)):
+            return
+        cap = 8 + self.stage.chapter * 2
+        kinds = list(self.stage.pool) * max(2, copies)
+        self.total_spawned = 0
+        for index, kind in enumerate(kinds[:cap]):
+            position = self.boss.pos + V(125, 0).rotate(index * 360 / min(cap, len(kinds)))
+            self.spawn_enemy(kind, position)
+            self.total_spawned += 1
+            self.burst(position, (180, 100, 255), 5, .45)
+        self.boss_summon = 7.0
+
+    def update_encounter(self, dt):
+        if self.stage.boss:
+            if self.boss and self.boss.hp > 0:
+                if self.boss.stun_time > 0:
+                    return
+                if any(e.hp > 0 for e in self.enemies):
+                    self.boss_summon = 7.0
+                else:
+                    self.boss_summon = max(0.0, self.boss_summon - dt)
+                    if self.boss_summon <= 0:
+                        self.summon_reinforcements()
+
+                return
+            complete = not any(enemy.hp > 0 for enemy in self.enemies)
+        else:
+            quota = progression.wave_size(self.stage, self.wave)
+            self.spawn_timer -= dt
+            if self.spawned < quota and self.spawn_timer <= 0:
+                count = min(3 + self.stage.chapter // 2, quota - self.spawned, 120 - len(self.enemies))
+                for _ in range(max(0, count)):
+                    self.spawn_enemy(random.choices(self.stage.pool, weights=self.stage.weights, k=1)[0])
+                    self.spawned += 1
+                    self.total_spawned += 1
+                self.spawn_timer = self.stage.spawn_interval
+            complete = self.spawned >= quota and not any(enemy.hp > 0 for enemy in self.enemies)
+            if complete and self.wave < 2:
+                self.wave_delay += dt
+                if self.wave_delay >= 1.5:
+                    self.wave += 1
+                    self.spawned = 0
+                    self.spawn_timer = .35
+                    self.wave_delay = 0
+                return
+        if complete:
+            self.clear_timer += dt
+            if self.clear_timer >= 1.0:
+                self.finish_level()
+        else:
+            self.clear_timer = 0
+
+    def terminal_save(self, reason):
+        try:
+            savegame.write(self.save_path, dict(version=savegame.VERSION, ended=True, reason=reason))
+            self.save_data = None
+        except savegame.SaveError:
+            self.save_toast = "Could not update terminal save. Previous checkpoint remains."
+            self.save_toast_timer = 5
+
+    def fan_geometry(self):
+        ship = SHIPS[self.ship_id]
+        fraction = min(1, self.fan_hold / ship.get("fan_charge", 2.5))
+        reach = ship["melee_range"] + (ship.get("fan_max", 260) - ship["melee_range"]) * fraction
+        return reach, math.radians(35 + 60 * fraction)
+
+    def aegis_rate_scale(self):
+        return max(.01, self.weapon_delay() / SHIPS[self.ship_id]["fire_delay"])
+
+    def tick_dash_cooldown(self, dt):
+        # Dash travel stays physical; only recovery uses the fire-rate clock.
+        travel = min(dt, self.dash_remaining)
+        recovery = (dt - travel) / self.aegis_rate_scale()
+        self.dash_cooldown = max(0, self.dash_cooldown - travel - recovery)
+
+    def aegis_recovery_left(self):
+        return max(0, self.dash_cooldown - self.dash_remaining) * self.aegis_rate_scale()
+
+    def fire_thrust(self):
+        if self.dash_remaining > 0 or self.shot_timer > 0:
+            return
+        self.thrust_direction = self.aim_direction()
+        self.thrust_flash = .14
+        self.shot_timer = SHIPS[self.ship_id].get("thrust_delay", .42) * self.aegis_rate_scale()
+        reach = SHIPS[self.ship_id].get("thrust_range", 118)
+        for target in list(self.targets(include_props=True)):
+            offset = target.pos - self.player
+            along = offset.dot(self.thrust_direction)
+            lateral = offset - self.thrust_direction * along
+            if 0 < along < reach + target.radius and lateral.length_squared() < (target.radius + 12) ** 2:
+                self.damage_target(target, self.weapon_damage() * .45)
+        self.audio.play("heavy")
+
+    def fire_dash(self):
+        if self.dash_cooldown > 0 or self.dash_remaining > 0:
+            self.charge_time = 0
+            return
+        fraction = min(1, self.charge_time / 2)
+        self.dash_remaining = .14 + .3 * fraction
+        self.dash_direction = self.aim_direction()
+        self.dash_power = .8 + fraction * 1.6
+        self.dash_speed = (120 + 420 * fraction) / self.dash_remaining
+        self.dash_cooldown = 2 + self.dash_remaining
+        self.dash_hits = set()
+        self.charge_time = 0
+        self.audio.play("heavy")
+
+    def advance_dash(self, dt):
+        old = self.player.copy()
+        self.dash_contact_frame = True
+        # Recompute from saved duration/power, so an active dash also resumes safely.
+        fraction = max(0, min(1, (self.dash_power - .8) / 1.6))
+        duration = .14 + .3 * fraction
+        distance = 120 + 420 * fraction
+        self.player = self.arena.move(self.player, self.dash_direction * (distance / duration) * min(dt, self.dash_remaining), self.player_radius)
+        self.dash_remaining = max(0, self.dash_remaining - dt)
+        segment = self.player - old
+        for target in self.targets(include_props=True):
+            key = id(target)
+            if key in self.dash_hits:
+                continue
+            fraction_on_path = max(0, min(1, (target.pos - old).dot(segment) / max(.0001, segment.length_squared())))
+            nearest = old + segment * fraction_on_path
+            if (target.pos - nearest).length_squared() < (target.radius + self.player_radius + 14) ** 2:
+                self.dash_hits.add(key)
+                self.damage_target(target, self.weapon_damage() * self.dash_power)
+        self.burst(old, (107, 170, 255), 1, .35)
+
+    def support_position(self, name, index=0):
+        """One world-space anchor shared by support artwork and attacks."""
+        if name in ("melee_drone", "ranged_drone", "laser"):
+            radius, rate = {"melee_drone": (78, 65), "ranged_drone": (60, -45), "laser": (56, 38)}[name]
+            return self.player + V(radius, 0).rotate(self.elapsed * rate)
+        if name == "orbs":
+            count = self.perks.get("orbs", 0) + 1
+            return self.player + V(92, 0).rotate(self.elapsed * 75 + index * 360 / count)
+        forward = self.player_facing()
+        side = forward.rotate(90)
+        offsets = {"missiles": (-39, 0), "shield": (-18, 35),
+                   "cloak": (-18, -35), "repair": (-53, 0)}
+        rear, lateral = offsets[name]
+        return self.player + forward * rear + side * lateral
+
+    def support_facing(self, name):
+        origin = self.support_position(name)
+        nearby = [target for target in self.targets() if (target.pos - self.player).length_squared() < 650 ** 2]
+        if nearby:
+            delta = min(nearby, key=lambda target: (target.pos - self.player).length_squared()).pos - origin
+            if delta.length_squared():
+                return delta.normalize()
+        return self.player_facing()
+
+    def update_support(self, dt):
+        self.support_beams = [(a, b, life - dt) for a, b, life in self.support_beams if life > dt]
+        self.support_clock = max(0, self.support_clock - dt)
+        self.cloak_time = max(0, self.cloak_time - dt)
+        self.cloak_clock = max(0, self.cloak_clock - dt)
+        if self.perks.get("cloak") and self.cloak_clock <= 0:
+            self.cloak_time = 2
+            self.cloak_clock = max(6, 15 - self.perks["cloak"] * 2)
+        if self.support_clock > 0:
+            return
+        self.support_clock = 1.4
+        targets = sorted(self.targets(), key=lambda target: (target.pos - self.player).length_squared())
+        nearest = next((target for target in targets if (target.pos - self.player).length_squared() < 650 ** 2), None)
+        for name in ("melee_drone", "ranged_drone", "missiles", "laser", "orbs"):
+            rank = self.perks.get(name, 0)
+            if not rank:
+                continue
+            if name == "melee_drone":
+                center = self.support_position(name)
+                for target in list(self.targets()):
+                    if (target.pos - center).length_squared() < (target.radius + 48) ** 2:
+                        self.damage_target(target, (4 + self.level * .10) * (1 + .25 * (rank - 1)))
+            elif name in ("ranged_drone", "missiles") and nearest:
+                origin = self.support_position(name)
+                direction = nearest.pos - origin
+                ship = dict(SHIPS[self.ship_id], damage=1, bullet_radius=5, shots=1, pierce=0, blast_radius=0, ricochets=0)
+                bullet = self.Bullet(origin, direction.normalize() if direction.length_squared() else V(1, 0), ship,
+                                     "missile" if name == "missiles" else "plasma")
+                bullet.damage = (2.8 + self.level * .08) * (1 + .22 * (rank - 1))
+                bullet.homing = name == "missiles"
+                bullet.vel = (direction.normalize() if direction.length_squared() else V(1, 0)) * (390 if bullet.homing else 600)
+                bullet.blast_radius = 24 if bullet.homing else 0
+                self.bullets.append(bullet)
+            elif name == "laser" and nearest:
+                origin = self.support_position(name)
+                direction = nearest.pos - origin
+                if direction.length_squared():
+                    end = self.laser_path(direction.normalize(), origin=origin, distance=720)
+                    if direction.length() <= (end - origin).length() + nearest.radius:
+                        self.damage_target(nearest, (3.4 + self.level * .09) * (1 + .2 * (rank - 1)))
+                        self.support_beams.append((origin.copy(), nearest.pos.copy(), .18))
+            elif name == "orbs":
+                for index in range(rank + 1):
+                    center = self.support_position(name, index)
+                    for target in list(self.targets()):
+                        if (target.pos - center).length_squared() < (target.radius + 18) ** 2:
+                            self.damage_target(target, 3.4 + self.level * .10)

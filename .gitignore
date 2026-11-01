@@ -1,0 +1,13 @@
+# Python caches and temporary verification output
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Local virtual environments
+.venv/
+venv/
+
+# Local packaged releases, build intermediates and PyInstaller cache
+/deployment/

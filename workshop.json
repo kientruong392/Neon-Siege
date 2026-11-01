@@ -1,0 +1,44 @@
+{
+  "version": 2,
+  "parts": 189,
+  "crafted": [
+    "falcon",
+    "raptor",
+    "bulwark",
+    "specter"
+  ],
+  "components": {
+    "vanguard:weapon": 1,
+    "vanguard:core": 1,
+    "vanguard:chassis": 1,
+    "hydra:weapon": 1,
+    "raptor:core": 1,
+    "raptor:chassis": 1,
+    "prism:weapon": 1,
+    "prism:core": 1
+  },
+  "settled_runs": [
+    "bcd94b6e58c4756158f5bd07",
+    "26952d92041011ada0def4f9",
+    "038051e6078f6d04f0cb0808",
+    "2cda1318370d973a423db125",
+    "866d8b9b6085be5779663e50",
+    "49b998d350363b25f94d55f4",
+    "32cfaa4f1ceaa630dc853dee",
+    "751bec5ceb22b8462d245ace",
+    "af197799fd2349469925efc9",
+    "e1739bb15903e84610c8448b",
+    "85b6234d66ad34e5681403fa",
+    "a45c1031896ffa9513c6321a",
+    "1a60a845dd268cfa21944169",
+    "542409f80a62881b65476b57",
+    "75aa09bff2fe53a55f555847",
+    "fbfd3612ced09b7488d5e193",
+    "c3c76b15589b833595d831af",
+    "489f3c85cc99f0ea30e18a7b",
+    "f60a1c46446df43b525c130b",
+    "115e88a913948588f60ed241",
+    "b059709a92618fdc15683dc2",
+    "2ee24ec9188bf6f8252c4dc5"
+  ]
+}
