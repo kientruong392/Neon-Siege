@@ -1,0 +1,315 @@
+{
+  "schema_version": 1,
+  "items": {
+    "heal_short": {
+      "name": "REPAIR SERUM / SHORT",
+      "effect": "heal",
+      "duration": 10,
+      "color": [
+        101,
+        248,
+        158
+      ],
+      "amount": 30,
+      "price": 6,
+      "tier": 1,
+      "text": "Restore 30 HEAL over 10s."
+    },
+    "heal_medium": {
+      "name": "REPAIR SERUM / MEDIUM",
+      "effect": "heal",
+      "duration": 25,
+      "color": [
+        101,
+        248,
+        158
+      ],
+      "amount": 60,
+      "price": 12,
+      "tier": 2,
+      "text": "Restore 60 HEAL over 25s."
+    },
+    "heal_long": {
+      "name": "REPAIR SERUM / LONG",
+      "effect": "heal",
+      "duration": 50,
+      "color": [
+        101,
+        248,
+        158
+      ],
+      "amount": 100,
+      "price": 24,
+      "tier": 3,
+      "text": "Restore 100 HEAL over 50s."
+    },
+    "energy_short": {
+      "name": "ENERGY SERUM / SHORT",
+      "effect": "energy",
+      "duration": 10,
+      "color": [
+        81,
+        223,
+        255
+      ],
+      "amount": 30,
+      "price": 6,
+      "tier": 1,
+      "text": "Restore 30 ENERGY over 10s."
+    },
+    "energy_medium": {
+      "name": "ENERGY SERUM / MEDIUM",
+      "effect": "energy",
+      "duration": 25,
+      "color": [
+        81,
+        223,
+        255
+      ],
+      "amount": 60,
+      "price": 12,
+      "tier": 2,
+      "text": "Restore 60 ENERGY over 25s."
+    },
+    "energy_long": {
+      "name": "ENERGY SERUM / LONG",
+      "effect": "energy",
+      "duration": 50,
+      "color": [
+        81,
+        223,
+        255
+      ],
+      "amount": 100,
+      "price": 24,
+      "tier": 3,
+      "text": "Restore 100 ENERGY over 50s."
+    },
+    "damage_short": {
+      "name": "OVERDRIVE SERUM / SHORT",
+      "effect": "damage",
+      "duration": 10,
+      "color": [
+        255,
+        165,
+        88
+      ],
+      "amount": 30,
+      "price": 9,
+      "tier": 1,
+      "text": "Temporary damage boost for 10s."
+    },
+    "damage_medium": {
+      "name": "OVERDRIVE SERUM / MEDIUM",
+      "effect": "damage",
+      "duration": 25,
+      "color": [
+        255,
+        165,
+        88
+      ],
+      "amount": 60,
+      "price": 18,
+      "tier": 2,
+      "text": "Temporary damage boost for 25s."
+    },
+    "damage_long": {
+      "name": "OVERDRIVE SERUM / LONG",
+      "effect": "damage",
+      "duration": 50,
+      "color": [
+        255,
+        165,
+        88
+      ],
+      "amount": 100,
+      "price": 36,
+      "tier": 3,
+      "text": "Temporary damage boost for 50s."
+    },
+    "rapid_short": {
+      "name": "CYCLER SERUM / SHORT",
+      "effect": "rapid",
+      "duration": 10,
+      "color": [
+        210,
+        137,
+        255
+      ],
+      "amount": 30,
+      "price": 9,
+      "tier": 1,
+      "text": "Temporary rapid boost for 10s."
+    },
+    "rapid_medium": {
+      "name": "CYCLER SERUM / MEDIUM",
+      "effect": "rapid",
+      "duration": 25,
+      "color": [
+        210,
+        137,
+        255
+      ],
+      "amount": 60,
+      "price": 18,
+      "tier": 2,
+      "text": "Temporary rapid boost for 25s."
+    },
+    "rapid_long": {
+      "name": "CYCLER SERUM / LONG",
+      "effect": "rapid",
+      "duration": 50,
+      "color": [
+        210,
+        137,
+        255
+      ],
+      "amount": 100,
+      "price": 36,
+      "tier": 3,
+      "text": "Temporary rapid boost for 50s."
+    },
+    "speed_short": {
+      "name": "THRUST SERUM / SHORT",
+      "effect": "speed",
+      "duration": 10,
+      "color": [
+        101,
+        245,
+        232
+      ],
+      "amount": 30,
+      "price": 8,
+      "tier": 1,
+      "text": "Temporary speed boost for 10s."
+    },
+    "speed_medium": {
+      "name": "THRUST SERUM / MEDIUM",
+      "effect": "speed",
+      "duration": 25,
+      "color": [
+        101,
+        245,
+        232
+      ],
+      "amount": 60,
+      "price": 15,
+      "tier": 2,
+      "text": "Temporary speed boost for 25s."
+    },
+    "speed_long": {
+      "name": "THRUST SERUM / LONG",
+      "effect": "speed",
+      "duration": 50,
+      "color": [
+        101,
+        245,
+        232
+      ],
+      "amount": 100,
+      "price": 30,
+      "tier": 3,
+      "text": "Temporary speed boost for 50s."
+    },
+    "mine": {
+      "name": "PROXIMITY MINE",
+      "effect": "mine",
+      "duration": 35,
+      "color": [
+        255,
+        116,
+        125
+      ],
+      "amount": 125,
+      "price": 10,
+      "tier": 1,
+      "text": "Place a mine; enemy contact causes a 125-damage blast."
+    },
+    "frost_trap": {
+      "name": "FROST TRAP",
+      "effect": "frost_trap",
+      "duration": 25,
+      "color": [
+        118,
+        221,
+        255
+      ],
+      "amount": 12,
+      "price": 11,
+      "tier": 1,
+      "text": "Place an ice field that slows enemies and deals weak pulses."
+    },
+    "tesla_trap": {
+      "name": "TESLA TRAP",
+      "effect": "tesla_trap",
+      "duration": 20,
+      "color": [
+        255,
+        225,
+        106
+      ],
+      "amount": 22,
+      "price": 15,
+      "tier": 2,
+      "text": "Place a short-range electric turret that stuns its targets."
+    },
+    "grenade": {
+      "name": "PLASMA GRENADE",
+      "effect": "grenade",
+      "duration": 0.55,
+      "color": [
+        255,
+        162,
+        91
+      ],
+      "amount": 160,
+      "price": 12,
+      "tier": 1,
+      "text": "Throw toward the cursor; explodes after a short flight."
+    },
+    "emp": {
+      "name": "EMP GRENADE",
+      "effect": "emp",
+      "duration": 0.55,
+      "color": [
+        130,
+        177,
+        255
+      ],
+      "amount": 35,
+      "price": 14,
+      "tier": 2,
+      "text": "Throw toward the cursor; damages and stuns nearby enemies."
+    }
+  },
+  "tuning": {
+    "chassis": {
+      "label": "HULL / ARMOR",
+      "text": "+6% HP, +5% armor per rank",
+      "color": [
+        123,
+        181,
+        255
+      ]
+    },
+    "weapon": {
+      "label": "WEAPON",
+      "text": "+5% damage, +3% fire rate per rank",
+      "color": [
+        255,
+        183,
+        99
+      ]
+    },
+    "core": {
+      "label": "ENGINE / ENERGY",
+      "text": "+3% speed, +4% energy regen per rank",
+      "color": [
+        101,
+        238,
+        225
+      ]
+    }
+  },
+  "tuning_limit": 20
+}

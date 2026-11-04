@@ -1,0 +1,172 @@
+{
+  "schema_version": 1,
+  "chapters": [
+    {
+      "name": "ORBITAL FRONTIER",
+      "map": "ORBITAL WRECKAGE",
+      "color": [
+        63,
+        238,
+        230
+      ],
+      "bg": [
+        8,
+        16,
+        30
+      ],
+      "grid": [
+        22,
+        43,
+        60
+      ],
+      "new_enemy": "gunner",
+      "boss": "AURORA SENTINEL",
+      "rule": "Drifting wreckage blocks ships and projectiles. Fly between the fragments.",
+      "skills": [
+        "fan",
+        "rings",
+        "beam"
+      ]
+    },
+    {
+      "name": "SHATTERED BELT",
+      "map": "ASTEROID FIELD",
+      "color": [
+        255,
+        176,
+        85
+      ],
+      "bg": [
+        22,
+        15,
+        23
+      ],
+      "grid": [
+        48,
+        35,
+        43
+      ],
+      "new_enemy": "charger",
+      "boss": "THE IRON MAW",
+      "rule": "Asteroid clusters create narrow routes. Avoid the marked impact zones.",
+      "skills": [
+        "charge",
+        "mines",
+        "rings"
+      ]
+    },
+    {
+      "name": "VERDANT NEBULA",
+      "map": "ION GARDEN",
+      "color": [
+        96,
+        242,
+        160
+      ],
+      "bg": [
+        7,
+        24,
+        25
+      ],
+      "grid": [
+        21,
+        48,
+        48
+      ],
+      "new_enemy": "splitter",
+      "boss": "BROOD ORACLE",
+      "rule": "Green ion clouds slow your ship. Crystal formations provide cover.",
+      "skills": [
+        "spiral",
+        "cross",
+        "summon"
+      ]
+    },
+    {
+      "name": "CRIMSON FOUNDRY",
+      "map": "STELLAR EMBERS",
+      "color": [
+        255,
+        110,
+        80
+      ],
+      "bg": [
+        26,
+        11,
+        18
+      ],
+      "grid": [
+        56,
+        30,
+        38
+      ],
+      "new_enemy": "bomber",
+      "boss": "HELIOS ENGINE",
+      "rule": "Volcanic debris and plasma clouds drift through space. Cross during the dark phase.",
+      "skills": [
+        "artillery",
+        "beam",
+        "wall"
+      ]
+    },
+    {
+      "name": "SINGULARITY CORE",
+      "map": "RIFT CITADEL",
+      "color": [
+        174,
+        135,
+        255
+      ],
+      "bg": [
+        15,
+        9,
+        29
+      ],
+      "grid": [
+        39,
+        28,
+        61
+      ],
+      "new_enemy": "warden",
+      "boss": "NULL SOVEREIGN",
+      "rule": "Rift wells pull your ship inward. Keep distance from their red cores.",
+      "skills": [
+        "rift_portals",
+        "black_hole",
+        "time_stop"
+      ]
+    }
+  ],
+  "skill_names": {
+    "fan": "TRIDENT SALVO",
+    "rings": "ORBITAL BARRAGE",
+    "beam": "LOCK-ON LANCE",
+    "charge": "RAMMING RUN",
+    "mines": "MINEFIELD",
+    "spiral": "SPIRAL STORM",
+    "cross": "CROSS ANNIHILATION",
+    "summon": "REINFORCEMENTS",
+    "artillery": "SOLAR ARTILLERY",
+    "wall": "PLASMA CURTAIN",
+    "rift_portals": "DIMENSION GATES",
+    "black_hole": "GRAVITY SINGULARITY",
+    "time_stop": "CHRONO LOCK",
+    "rift_collapse": "COLLAPSING REALITY"
+  },
+  "skill_tips": {
+    "fan": "Strafe between the aimed bursts.",
+    "rings": "Move through gaps in the rings.",
+    "beam": "The beam locks before firing. Dodge sideways.",
+    "charge": "Leave the marked dash lane before impact.",
+    "mines": "Stay outside the blinking circles.",
+    "spiral": "Follow the rotating gaps.",
+    "cross": "Move out of both marked axes.",
+    "summon": "Clear the reinforcements first.",
+    "artillery": "Keep moving away from the target markers.",
+    "wall": "Find the wide opening in the bullet curtain.",
+    "rift_portals": "Gates fire inward. Leave the line between them.",
+    "black_hole": "Leave the gravity circle; only the dark core deals damage.",
+    "time_stop": "Frozen rounds aim at your old position. Move before time resumes.",
+    "rift_collapse": "Two singularities and gates overlap. Boost into the open lane."
+  }
+}

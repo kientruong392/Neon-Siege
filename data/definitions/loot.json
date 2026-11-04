@@ -1,0 +1,112 @@
+{
+  "schema_version": 1,
+  "crate_types": {
+    "supply": {
+      "hp": 50,
+      "color": [
+        166,
+        183,
+        205
+      ],
+      "drops": 1
+    },
+    "power": {
+      "hp": 90,
+      "color": [
+        85,
+        178,
+        255
+      ],
+      "drops": 2
+    },
+    "armored": {
+      "hp": 150,
+      "color": [
+        192,
+        132,
+        255
+      ],
+      "drops": 3
+    }
+  },
+  "pickups": {
+    "heal": {
+      "name": "REPAIR +30 HP",
+      "short": "HP",
+      "color": [
+        96,
+        242,
+        160
+      ],
+      "duration": 0,
+      "weight": 32
+    },
+    "damage": {
+      "name": "OVERDRIVE x1.65",
+      "short": "DMG",
+      "color": [
+        255,
+        155,
+        77
+      ],
+      "duration": 10,
+      "weight": 23
+    },
+    "invulnerable": {
+      "name": "PHASE SHIELD 2s",
+      "short": "2s",
+      "color": [
+        255,
+        220,
+        92
+      ],
+      "duration": 2,
+      "weight": 12
+    },
+    "speed": {
+      "name": "THRUST x1.35",
+      "short": "SPD",
+      "color": [
+        65,
+        230,
+        244
+      ],
+      "duration": 8,
+      "weight": 20
+    },
+    "rapid": {
+      "name": "RAPID FIRE x1.4",
+      "short": "RAP",
+      "color": [
+        216,
+        135,
+        255
+      ],
+      "duration": 8,
+      "weight": 18
+    },
+    "energy": {
+      "name": "ENERGY CELL +35",
+      "short": "NRG",
+      "color": [
+        88,
+        220,
+        255
+      ],
+      "duration": 0,
+      "weight": 10
+    },
+    "parts": {
+      "name": "CREDIT +1",
+      "short": "CR",
+      "color": [
+        226,
+        196,
+        124
+      ],
+      "duration": 0,
+      "weight": 0
+    }
+  },
+  "respawn_seconds": 90.0
+}

@@ -11,3 +11,5 @@ venv/
 
 # Local packaged releases, build intermediates and PyInstaller cache
 /deployment/
+/builds/
+/tests/

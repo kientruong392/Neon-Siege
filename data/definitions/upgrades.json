@@ -1,0 +1,180 @@
+{
+  "schema_version": 1,
+  "upgrades": {
+    "damage": {
+      "name": "Amplified Cannons",
+      "text": "+12% weapon damage per rank.",
+      "limit": 8,
+      "color": [
+        255,
+        169,
+        88
+      ]
+    },
+    "firerate": {
+      "name": "Cycler Array",
+      "text": "+10% fire rate per rank.",
+      "limit": 8,
+      "color": [
+        255,
+        217,
+        92
+      ]
+    },
+    "speed": {
+      "name": "Vector Engines",
+      "text": "+8% flight speed per rank.",
+      "limit": 6,
+      "color": [
+        78,
+        224,
+        239
+      ]
+    },
+    "hull": {
+      "name": "Reinforced Hull",
+      "text": "+20 maximum HP; repair 20 HP.",
+      "limit": 8,
+      "color": [
+        96,
+        242,
+        160
+      ]
+    },
+    "armor": {
+      "name": "Reactive Armor",
+      "text": "+20 armor capacity. Recharge only at a rest station.",
+      "limit": 8,
+      "color": [
+        126,
+        171,
+        225
+      ]
+    },
+    "magnet": {
+      "name": "Tractor Field",
+      "text": "+8 XP collection range per rank.",
+      "limit": 6,
+      "color": [
+        115,
+        220,
+        255
+      ]
+    },
+    "melee_drone": {
+      "name": "Blade Drone",
+      "text": "An orbiting melee robot strikes nearby enemies.",
+      "limit": 3,
+      "color": [
+        255,
+        118,
+        151
+      ]
+    },
+    "ranged_drone": {
+      "name": "Sentry Drone",
+      "text": "A weak sentry helps finish targets; primary guns remain essential.",
+      "limit": 3,
+      "color": [
+        113,
+        193,
+        255
+      ]
+    },
+    "missiles": {
+      "name": "Missile Rack",
+      "text": "Support missiles track nearby enemies.",
+      "limit": 3,
+      "color": [
+        238,
+        168,
+        106
+      ]
+    },
+    "laser": {
+      "name": "Laser Satellite",
+      "text": "A support laser periodically cuts a target.",
+      "limit": 3,
+      "color": [
+        94,
+        241,
+        239
+      ]
+    },
+    "orbs": {
+      "name": "Energy Orbitals",
+      "text": "Energy orbs circle the hull and damage on contact.",
+      "limit": 3,
+      "color": [
+        201,
+        135,
+        255
+      ]
+    },
+    "shield": {
+      "name": "Shield Capacitor",
+      "text": "+1 shield charge; shield recharges over time.",
+      "limit": 3,
+      "color": [
+        101,
+        159,
+        255
+      ]
+    },
+    "cloak": {
+      "name": "Phase Cloak",
+      "text": "Periodic 2-second cloak prevents damage.",
+      "limit": 3,
+      "color": [
+        190,
+        167,
+        255
+      ]
+    },
+    "repair": {
+      "name": "Repair Nanites",
+      "text": "Regenerate 0.6 HP per second per rank.",
+      "limit": 5,
+      "color": [
+        119,
+        232,
+        165
+      ]
+    },
+    "lifesteal": {
+      "name": "Vampiric Core",
+      "text": "Restore 0.4 HP per enemy kill per rank (max 1.2 HP). No armor healing.",
+      "limit": 3,
+      "color": [
+        255,
+        105,
+        151
+      ]
+    }
+  },
+  "parents": {
+    "raptor": "falcon",
+    "bulwark": "falcon",
+    "specter": "falcon",
+    "vanguard": "falcon",
+    "tempest": "raptor",
+    "prism": "raptor",
+    "titan": "bulwark",
+    "lance": "bulwark",
+    "hydra": "specter",
+    "nova": "specter",
+    "reaper": "vanguard",
+    "aegis": "vanguard"
+  },
+  "part_types": [
+    "chassis",
+    "weapon",
+    "core"
+  ],
+  "part_names": {
+    "chassis": "HULL FRAME",
+    "weapon": "WEAPON ARRAY",
+    "core": "POWER CORE"
+  },
+  "max_level": 25
+}
