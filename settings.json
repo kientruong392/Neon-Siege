@@ -1,10 +1,10 @@
 {
-  "volume": 0.9116161616161618,
-  "game_volume": 0.5935921717171716,
-  "music_volume": 0.5079703282828284,
+  "volume": 0.6,
+  "game_volume": 0.6060606060606061,
+  "music_volume": 0.4818181818181818,
   "resolution": [
-    1536,
-    793
+    1504,
+    776
   ],
   "fullscreen": false,
   "borderless": false,

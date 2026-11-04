@@ -54,6 +54,55 @@ ENEMY_TYPES = {
                           "Focus the warden first to remove the damage reduction.")),
 }
 
+
+# Small rosters with distinct attack patterns, rather than larger swarms.
+CHAPTER_ENEMIES = (
+    ("burst_scout", "orbit_fighter"), ("rail_sniper", "mine_layer"),
+    ("leech", "frost_weaver"), ("flame_sweeper", "pulse_medic"),
+    ("rift_sniper", "boomerang"),
+)
+for _chapter, _entries in enumerate((
+        (("burst_scout","BURST SCOUT","burst",3,118), ("orbit_fighter","ORBIT FIGHTER","orbit",4,105)),
+        (("rail_sniper","RAIL SNIPER","sniper",5,68), ("mine_layer","MINE LAYER","mine",5,82)),
+        (("leech","NEBULA LEECH","leech",6,98), ("frost_weaver","FROST WEAVER","frost",5,76)),
+        (("flame_sweeper","FLAME SWEEPER","flame",6,84), ("pulse_medic","PULSE MEDIC","medic",7,70)),
+        (("rift_sniper","RIFT HUNTER","rift",8,80), ("boomerang","VOID RETURNER","boomerang",7,110)))):
+    for _kind,_name,_attack,_hp,_speed in _entries:
+        ENEMY_TYPES[_kind] = dict(name=_name,attack=_attack,color=((105,225,255),(255,180,91),(110,249,183),(255,125,95),(187,135,255))[_chapter],
+            radius=18+_chapter,hp=_hp,speed=_speed,xp=24+_hp*4,value=30+_hp*5,sides=4+_chapter%4,
+            intel={"burst":("Fires a quick three-shot spread while approaching.",),
+                   "orbit":("Circles the target and shoots tangentially.",),
+                   "sniper":("Telegraphs a narrow, very fast rail shot. Strafe after the lock.",),
+                   "mine":("Drops delayed blast zones around its flight path.",),
+                   "leech":("Closes in with paired shots; dangerous at short range.",),
+                   "frost":("Deploys icy blast fields and a spread of slow projectiles.",),
+                   "flame":("Sweeps a broad fan of hot plasma bolts.",),
+                   "medic":("Repairs nearby hostile hulls while firing a pulse ring.",),
+                   "rift":("Fires paired bursts through a small rift.",),
+                   "boomerang":("Orbits rapidly and alternates angled side volleys.",)}[_attack])
+MINIBOSS_TYPES = {}
+_MINI_NAMES = (
+    ("ARC CUTTER","PULSE BASTION","ORBIT MARSHAL"),
+    ("SHARD WRAITH","METEOR KNIGHT","BELT COLOSSUS"),
+    ("SPORE QUEEN","CRYSTAL EYE","VERDANT REAVER"),
+    ("CINDER TALON","PLASMA FORGE","SOLAR HOUND"),
+    ("RIFT HERALD","CHRONO WATCHER","VOID REGENT"))
+for _chapter in range(5):
+    _keys=[]
+    for _variant in range(3):
+        _key=f"mini_{_chapter}_{_variant}"
+        _keys.append(_key)
+        ENEMY_TYPES[_key]=dict(name=_MINI_NAMES[_chapter][_variant],attack=("mini_fan","mini_ring","mini_beam")[_variant],
+            miniboss=True,color=((100,236,245),(255,190,98),(106,248,182),(255,123,92),(192,145,255))[_chapter],
+            radius=32+_variant*3,hp=45+_chapter*12+_variant*10,speed=58+_variant*10,
+            xp=450+_chapter*180+_variant*75,value=350+_chapter*100,sides=6+_variant,
+            intel=(("Elite interceptor fires alternating wide volleys.",
+                    "Elite guardian circles you while releasing rotating pulse rings.",
+                    "Elite hunter telegraphs beams and follows with fast aimed bursts.")[_variant],
+                   "Rare encounter: one of three chapter elites, with reduced escort density."))
+    MINIBOSS_TYPES[_chapter]=tuple(_keys)
+
+
 CHAPTERS = (
     dict(name="ORBITAL FRONTIER", map="ORBITAL WRECKAGE", color=(63, 238, 230),
          bg=(8, 16, 30), grid=(22, 43, 60), new_enemy="gunner", boss="AURORA SENTINEL",
@@ -115,6 +164,7 @@ def make_levels():
     for chapter in range(5):
         if chapter:
             unlocked.append(CHAPTERS[chapter]["new_enemy"])
+        unlocked.extend(CHAPTER_ENEMIES[chapter])
         for number in range(1, 11):
             if chapter == 0:
                 pool = tuple(kind for kind, unlock in (("drone", 1), ("runner", 2),
@@ -129,6 +179,8 @@ def make_levels():
                     selected = {unlocked[(number - 1 + offset) % len(unlocked)] for offset in range(count)}
                     selected.add(CHAPTERS[chapter]["new_enemy"])
                     pool = tuple(kind for kind in unlocked if kind in selected)
+            if number >= 2:
+                pool = tuple(dict.fromkeys(pool + CHAPTER_ENEMIES[chapter][:1 if number < 5 else 2]))
             # Rotate the emphasis, retaining older enemies in every later chapter.
             focus = pool[(number - 1) % len(pool)]
             weights = tuple(4 + number % 3 if kind == focus else 3 if kind == CHAPTERS[chapter]["new_enemy"] else 1
@@ -431,6 +483,8 @@ class Enemy:
         self.facing = Vec(0, 1)
         self.tempest_hits = 0
         self.stun_time = 0.0
+        self.slow_time = 0.0
+        self.elite = False
 
     @staticmethod
     def spawn_position():
@@ -444,8 +498,11 @@ class Enemy:
         return Vec(-28, random.randrange(110, HEIGHT - 40))
 
     def update(self, dt, target, game=None):
+        first_shot=len(game.hostile_bullets) if game is not None else 0
         self.hit_flash = max(0, self.hit_flash - dt)
         self.age += dt
+        slowed=self.slow_time>0
+        self.slow_time=max(0,self.slow_time-dt)
         if self.stun_time > 0:
             self.stun_time = max(0.0, self.stun_time - dt)
             return
@@ -493,6 +550,51 @@ class Enemy:
                     self.hp = 0
                     game.burst(self.pos, self.color, 18)
                     game.audio.play("explosion")
+        elif "attack" in ENEMY_TYPES[self.kind] and game is not None:
+            attack = ENEMY_TYPES[self.kind]["attack"]
+            orbit = attack in ("orbit","boomerang","mini_ring")
+            movement = direction*self.speed*(1 if distance>330 else -.4 if distance<190 else 0)
+            if orbit:
+                movement += direction.rotate(90)*self.speed*.8
+            self.warning = self.cooldown < .65
+            self.locked_direction = direction
+            if self.cooldown <= 0:
+                if attack in ("sniper","mini_beam"):
+                    game.danger_zones.append(DangerZone(self.pos, 12 if attack=="sniper" else 19, warning=.65,
+                        duration=.25, end=self.pos+direction*850, color=self.color))
+                elif attack in ("mine","frost"):
+                    game.danger_zones.append(DangerZone(Vec(target)+Vec(40,0).rotate(self.age*30), 65,
+                                                       warning=.9, duration=.55, color=self.color))
+                if attack=="medic":
+                    for ally in game.enemies:
+                        if (ally.pos-self.pos).length_squared()<170**2:
+                            ally.hp=min(ally.max_hp,ally.hp+8)
+                count = (12 if attack in ("medic","mini_ring") else 7 if attack in ("flame","mini_fan")
+                         else 5 if attack=="frost" else 2 if attack in ("leech","rift","boomerang")
+                         else 1 if attack=="sniper" else 3)
+                for index in range(count):
+                    shot = Vec(1,0).rotate(index*360/count+self.age*25) if count==12 else direction.rotate((index-(count-1)/2)*11)
+                    origin = self.pos
+                    if attack=="orbit":
+                        shot = direction.rotate(35+(index-1)*16)
+                    elif attack=="boomerang":
+                        shot = direction.rotate((1 if int(self.age/3)%2 else -1)*(25+index*19))
+                    elif attack=="rift":
+                        origin = self.pos+direction.rotate(90)*(index*36-18)
+                        shot = direction
+                    game.emit_hostile(origin,shot,460 if attack=="sniper" else 290 if attack in ("rift","leech") else 210, color=self.color)
+                if ENEMY_TYPES[self.kind].get("miniboss"):
+                    if self.chapter in (1,2,3):
+                        game.danger_zones.append(DangerZone(Vec(target),55+self.chapter*9,warning=1.1,duration=.45,color=self.color))
+                    if self.chapter==4:
+                        for shot in game.hostile_bullets[-count:]:
+                            shot.hold_time=.8
+                self.cooldown = 2.2 if ENEMY_TYPES[self.kind].get("miniboss") else 3.0
+        if game is not None and self.elite:
+            for shot in game.hostile_bullets[first_shot:]:
+                shot.damage *= 1.5
+        if slowed:
+            movement *= .55
         previous = self.pos.copy()
         delta = movement * dt
         self.pos = game.arena.move(self.pos, delta, self.radius) if game else self.pos + delta
@@ -505,6 +607,12 @@ class Enemy:
 
     def draw(self, surface, camera=Vec()):
         pos = self.pos - camera
+        if self.elite:
+            draw_neon_halo(surface,pos,(186,101,255),self.radius*3,175)
+            for r in (self.radius+10,self.radius+16):
+                pygame.draw.arc(surface,(190,116,255),(pos.x-r,pos.y-r,r*2,r*2),self.age*1.5,self.age*1.5+4.9,2)
+            from content import label
+            label(surface,"ELITE",pos+Vec(0,-self.radius-26),(218,165,255),12)
         draw_neon_halo(surface, pos, self.color, self.radius * 2.3, 115)
         pulse = 1 + .15 * math.sin(self.age * 4 + self.rotation)
         pygame.draw.circle(surface, tuple(c // 7 for c in self.color), pos, round(self.radius + 7 * pulse), 2)
@@ -537,6 +645,14 @@ class Enemy:
             pygame.draw.rect(surface, (44, 48, 68), rect)
             rect.width = max(0, round(rect.width * self.hp / self.max_hp))
             pygame.draw.rect(surface, self.color, rect)
+        if self.slow_time > 0:
+            pygame.draw.circle(surface,(120,221,255),pos,self.radius+5,2)
+            for angle in range(0,360,60):
+                pygame.draw.line(surface,(194,245,255),pos+Vec(self.radius+2,0).rotate(angle),pos+Vec(self.radius+10,0).rotate(angle),2)
+        if ENEMY_TYPES[self.kind].get("miniboss"):
+            pygame.draw.circle(surface,self.color,pos,self.radius+12,2)
+            title=pygame.font.SysFont("consolas",12,bold=True).render(ENEMY_TYPES[self.kind]["name"],True,self.color)
+            surface.blit(title,title.get_rect(center=pos+Vec(0,-self.radius-22)))
         if self.stun_time > 0:
             draw_stun(surface, pos, self.radius, self.age)
 
@@ -566,6 +682,7 @@ class Boss:
         self.phase_timer = 1.0
         self.tempest_hits = 0
         self.stun_time = 0.0
+        self.slow_time = 0.0
 
     @property
     def pattern(self):
@@ -673,10 +790,15 @@ class Boss:
         self.shots += 1
 
     def update(self, dt, game):
+        real_dt=dt
+        slowed=self.slow_time>0
+        self.slow_time = max(0,self.slow_time-dt)
+        if slowed:
+            dt *= .55
         self.hit_flash = max(0, self.hit_flash - dt)
         self.age += dt
         if self.stun_time > 0:
-            self.stun_time = max(0.0, self.stun_time - dt)
+            self.stun_time = max(0.0, self.stun_time - real_dt)
             return
         self.enraged = self.hp <= self.max_hp * 0.5
         if self.enraged and not self.phase2:
@@ -820,3 +942,8 @@ class Boss:
             pygame.draw.circle(surface, GOLD, pos, self.radius + 14, 2)
         if self.stun_time > 0:
             draw_stun(surface, pos, self.radius, self.age)
+        if self.slow_time>0:
+            pygame.draw.circle(surface,(119,219,255),pos,self.radius+9,2)
+            for index in range(8):
+                p=pos+Vec(self.radius+12,0).rotate(index*45+self.age*12)
+                pygame.draw.line(surface,(198,244,255),p-Vec(3,0),p+Vec(3,0),2)

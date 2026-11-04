@@ -5,6 +5,7 @@ Seeded local RNGs never consume the combat RNG stream.
 """
 import math
 import random
+from functools import lru_cache
 import pygame
 from environment_art import ART
 
@@ -31,15 +32,21 @@ def stable_seed(*parts):
     return value
 
 
-def float_offset(seed, elapsed, amplitude=20):
-    """Individual smooth wandering, relative to the travelling debris stream."""
+@lru_cache(maxsize=2048)
+def _float_parameters(seed):
     phase = (seed % 6283) / 1000
     second = ((seed // 19) % 6283) / 1000
     speed = .17 + (seed % 13) * .004
-    return Vec(amplitude * (.7 * (math.sin(elapsed * speed + phase) - math.sin(phase))
-                            + .3 * (math.sin(elapsed * (speed * .57 + .21) + second) - math.sin(second))),
-               amplitude * .76 * (.62 * (math.cos(elapsed * speed * .81 + second) - math.cos(second))
-                                  + .38 * (math.sin(elapsed * speed * 1.19 + phase) - math.sin(phase))))
+    return phase, second, speed, math.sin(phase), math.sin(second), math.cos(second)
+
+
+def float_offset(seed, elapsed, amplitude=20):
+    """Same smooth wandering; seed-only trigonometry is computed just once."""
+    phase, second, speed, sin_phase, sin_second, cos_second = _float_parameters(seed)
+    return Vec(amplitude * (.7 * (math.sin(elapsed * speed + phase) - sin_phase)
+                            + .3 * (math.sin(elapsed * (speed * .57 + .21) + second) - sin_second)),
+               amplitude * .76 * (.62 * (math.cos(elapsed * speed * .81 + second) - cos_second)
+                                  + .38 * (math.sin(elapsed * speed * 1.19 + phase) - sin_phase)))
 
 
 def stream_offset(elapsed):
@@ -133,6 +140,19 @@ def planet_sprite(chapter):
     return image
 
 
+@lru_cache(maxsize=128)
+def _near_star_tile(seed, cx, cy):
+    """Static local star geometry, not 100+ RNG calls on every single frame."""
+    rng = random.Random(stable_seed(seed, cx, cy, "near"))
+    stars = []
+    for _ in range(10):
+        x, y = cx * 512 + rng.randrange(512), cy * 512 + rng.randrange(512)
+        brightness = rng.randrange(90, 175)
+        radius = 2 if rng.random() < .15 else 1
+        stars.append(((x, y), (brightness, brightness + 8, min(255, brightness + 30)), radius))
+    return tuple(stars)
+
+
 def draw_near_stars(surface, camera, elapsed, seed):
     # A faster star/dust layer makes camera movement read as flight, not a floor.
     offset = camera * .38 + Vec(elapsed * .6, -elapsed * .25)
@@ -141,12 +161,8 @@ def draw_near_stars(surface, camera, elapsed, seed):
             math.floor((offset.y + surface.get_height()) / 512))
     for cx in range(first[0], last[0] + 1):
         for cy in range(first[1], last[1] + 1):
-            rng = random.Random(stable_seed(seed, cx, cy, "near"))
-            for _ in range(10):
-                point = Vec(cx * 512 + rng.randrange(512), cy * 512 + rng.randrange(512)) - offset
-                brightness = rng.randrange(90, 175)
-                radius = 2 if rng.random() < .15 else 1
-                pygame.draw.circle(surface, (brightness, brightness + 8, min(255, brightness + 30)), point, radius)
+            for position, color, radius in _near_star_tile(seed, cx, cy):
+                pygame.draw.circle(surface, color, Vec(position) - offset, radius)
 
 
 def polygon(center, radius_x, radius_y, seed, sides=9):

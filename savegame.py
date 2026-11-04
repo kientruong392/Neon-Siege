@@ -9,7 +9,7 @@ from pathlib import Path
 import random
 import tempfile
 
-VERSION = 11
+VERSION = 13
 MAX_FILE_BYTES = 2_000_000
 RUN_MODES = {"playing", "evolution", "upgrade", "rest"}
 
@@ -30,16 +30,17 @@ GAME_FIELDS = {
 ENEMY_FIELDS = {
     "kind": "string", "pos": "vector", "hp": "number", "max_hp": "number",
     "radius": "number", "speed": "number", "xp": "int", "value": "int",
-    "color": "color", "fragment": "bool", "chapter": "int", "rotation": "number",
+    "color": "color", "fragment": "bool", "chapter": "int", "rotation": "number", "elite": "bool",
     "age": "number", "cooldown": "number", "charge_time": "number",
     "locked_direction": "vector", "warning": "bool", "protected": "bool", "armed": "bool",
-    "tempest_hits": "int", "stun_time": "number",
+    "tempest_hits": "int", "stun_time": "number", "slow_time": "number",
 }
 BULLET_FIELDS = {
     "pos": "vector", "vel": "vector", "life": "number", "radius": "number",
     "damage": "number", "pierce": "int", "color": "color",
     "kind": "string", "blast_radius": "number", "homing": "bool",
     "prop_hits": "string_set", "bounces": "int", "shock": "bool",
+    "source": "string", "aim_target": "optional_vector", "frost": "bool",
 }
 HOSTILE_FIELDS = {"pos": "vector", "vel": "vector", "life": "number", "radius": "number",
                   "color": "color", "damage": "number", "hold_time": "number"}
@@ -51,7 +52,7 @@ BOSS_FIELDS = {
     "skill_index": "int", "skill": "string", "skill_time": "number", "skill_duration": "number",
     "shot_timer": "number", "shots": "int", "cycles": "int", "locked_target": "vector",
     "dash_direction": "vector", "enraged": "bool", "phase2": "bool", "phase_timer": "number",
-    "tempest_hits": "int", "stun_time": "number",
+    "tempest_hits": "int", "stun_time": "number", "slow_time": "number",
 }
 PICKUP_FIELDS = {"pos": "vector", "kind": "string", "life": "number", "phase": "number", "vel": "vector"}
 PROP_FIELDS = {"key": "string", "hp": "number", "expires": "number",
@@ -124,7 +125,12 @@ def validate(data, ships, enemy_types, levels, evolution_levels):
         raise SaveError("Invalid chapter redeployment checkpoint.")
     if not isinstance(mode, str) or mode not in RUN_MODES or not 0 <= index < len(levels) or run["ship_id"] not in ships:
         raise SaveError("Invalid campaign progress.")
-    ship = ships[run["ship_id"]]
+    from expansion_state import validate as validate_extras
+    from content import tuned_value
+    extras = validate_extras(data.get("extras"))
+    ship = dict(ships[run["ship_id"]])
+    for stat in ("max_health", "armor"):
+        ship[stat] = tuned_value(ship, stat, extras["forge"])
     if not 0 <= run["tempest_shots"] <= 50:
         raise SaveError("Invalid Tempest firing charge.")
     for field, limit in (("prism_heat", 20), ("prism_idle", 5), ("prism_lock", 5)):
@@ -136,7 +142,8 @@ def validate(data, ships, enemy_types, levels, evolution_levels):
     if not isinstance(enemy_records, list):
         raise SaveError("Invalid enemy list.")
     systems = validate_systems(data.get("systems"), len(enemy_records))
-    voyage = validate_voyage(data.get("voyage"), ship["armor"] + 20 * systems["perks"].get("armor", 0))
+    cheats=extras["cheats"] if run["cheat_enabled"] else {}
+    voyage = validate_voyage(data.get("voyage"), cheats.get("armor_cap",ship["armor"] + 20 * systems["perks"].get("armor", 0)),cheats.get("energy_cap",100))
     if voyage["at_station"] != (mode == "rest"):
         raise SaveError("Inconsistent station checkpoint.")
     if voyage["at_station"] and (not run["stage_cleared"] or run["completed_levels"] % 5):
@@ -146,7 +153,7 @@ def validate(data, ships, enemy_types, levels, evolution_levels):
     if (mode == "upgrade") != bool(systems["perk_choices"]):
         raise SaveError("Inconsistent upgrade choice.")
     maximum = run["cheat_health"] if run["cheat_enabled"] and run["cheat_health"] else ship["max_health"] + 20 * systems["perks"].get("hull", 0)
-    if (not 0 < run["health"] <= maximum or not 0 <= run["shield"] <= ship.get("max_shield", 0) + systems["perks"].get("shield", 0)
+    if (not 0 < run["health"] <= maximum or not 0 <= run["shield"] <= cheats.get("max_shield",ship.get("max_shield", 0) + systems["perks"].get("shield", 0))
             or not 1 <= run["level"] <= 25 or run["xp"] < 0
             or not 0 <= run["stage_timer"] <= 100000 or run["elapsed"] < 0
             or run["completed_levels"] != index + int(run["stage_cleared"])
@@ -158,10 +165,10 @@ def validate(data, ships, enemy_types, levels, evolution_levels):
     if (run["cheat_enabled"] and not run["cheat_unlocked"] or not 0 <= run["cheat_damage"] <= 100000
             or not 0 <= run["cheat_rate"] <= 60 or not 0 <= run["cheat_health"] <= 100000
             or run["cheat_health"] and run["cheat_health"] < 1 or not 0 <= run["world_seed"] < 1_000_000_000
-            or run["missile_timer"] < 0 or not 0 <= run["charge_time"] <= 2.5):
+            or run["missile_timer"] < 0 or not 0 <= run["charge_time"] <= max(2.5,ship.get("charge_max",0))):
         raise SaveError("Invalid cheat controls or world state.")
     for name in ("seen_enemies", "pending_intel", "upgrade_choices"):
-        if not isinstance(data.get(name), list) or len(data[name]) > 20:
+        if not isinstance(data.get(name), list) or len(data[name]) > 128:
             raise SaveError("Invalid campaign selections.")
     if any(kind not in enemy_types for name in ("seen_enemies", "pending_intel") for kind in data[name]):
         raise SaveError("Unknown enemy in save.")
@@ -178,7 +185,7 @@ def validate(data, ships, enemy_types, levels, evolution_levels):
     from loot import PICKUPS, BUFF_DURATIONS
     buffs = data.get("buffs")
     if (not isinstance(buffs, dict) or set(buffs) != set(BUFF_DURATIONS)
-            or any(not check_value(value, "number") or not 0 <= value <= BUFF_DURATIONS[kind]
+            or any(not check_value(value, "number") or not 0 <= value <= max(50, BUFF_DURATIONS[kind])
                    for kind, value in buffs.items())):
         raise SaveError("Invalid temporary buffs.")
     changes = data.get("prop_changes")
@@ -193,7 +200,7 @@ def validate(data, ships, enemy_types, levels, evolution_levels):
                 raise ValueError
         except ValueError as exc:
             raise SaveError("Invalid supply prop ID.") from exc
-        if (change["key"] in keys or not 0 <= change["hp"] <= 80
+        if (change["key"] in keys or not 0 <= change["hp"] <= 150
                 or not 0 <= change["expires"] <= run["elapsed"] + 91
                 or sum(v*v for v in change["offset"]) > 100.01 ** 2
                 or sum(v*v for v in change["velocity"]) > 100.01 ** 2
@@ -225,10 +232,11 @@ def validate(data, ships, enemy_types, levels, evolution_levels):
                                        or not 0 <= record["bounces"] <= 3):
                 raise SaveError("Invalid player weapon.")
             if name == "enemies":
-                if not 0 <= record["tempest_hits"] < 50 or not 0 <= record["stun_time"] <= 1.5:
+                if (not 0 <= record["tempest_hits"] < 50 or not 0 <= record["stun_time"] <= 3.0
+                        or not 0 <= record["slow_time"] <= 2.5):
                     raise SaveError("Invalid hostile stun state.")
                 if (record["kind"] not in enemy_types or record["chapter"] != stage.chapter
-                        or not 0 < record["hp"] <= record["max_hp"] <= 1000):
+                        or not 0 < record["hp"] <= record["max_hp"] <= 20000):
                     raise SaveError("Invalid hostile state.")
             if name == "danger_zones":
                 if record["kind"] not in ("blast", "portal", "blackhole", "stasis"):
@@ -255,7 +263,8 @@ def validate(data, ships, enemy_types, levels, evolution_levels):
                 or boss["max_hp"] <= 0 or boss["skill"] not in ("",) + skills
                 or not -1 <= boss["skill_index"] <= 4
                 or boss["skill_duration"] <= 0 or not 0 <= boss["phase_timer"] <= 5
-                or not 0 <= boss["tempest_hits"] < 50 or not 0 <= boss["stun_time"] <= 1.5):
+                or not 0 <= boss["tempest_hits"] < 50 or not 0 <= boss["stun_time"] <= 3.0
+                or not 0 <= boss["slow_time"] <= 2.5):
             raise SaveError("Invalid boss state.")
     elif boss is not None:
         raise SaveError("Unexpected chapter boss.")
@@ -272,16 +281,49 @@ def validate(data, ships, enemy_types, levels, evolution_levels):
 
 def migrate(data, ships, enemy_types):
     """Upgrade prior streaming saves; legacy fixed arenas import as checkpoints."""
+    if isinstance(data,dict) and data.get("version")==12:
+        if data.get("ended"):
+            return dict(data,version=VERSION)
+        from expansion_state import defaults
+        extras=dict(defaults(),**data.get("extras",{}))
+        extras["bindings"]=list(extras["bindings"])
+        for slot,key in enumerate(extras["bindings"]):
+            if key in (99,117):  # C/U now belong to the pilot and upgrades panels.
+                extras["bindings"][slot]=next(k for k in range(49,58) if k not in extras["bindings"])
+        extras["loots"]=[dict(loot,life=min(10,loot["life"])) if loot["kind"]=="flower" else dict(loot) for loot in extras["loots"]]
+        run=dict(data["run"],cheat_enabled=data["run"]["cheat_unlocked"])
+        old_hulls={"falcon":100,"raptor":100,"bulwark":130,"specter":110,"vanguard":175,
+                   "tempest":115,"prism":120,"titan":180,"lance":155,"hydra":135,"nova":150,"reaper":190,"aegis":240}
+        if not (run["cheat_enabled"] and run["cheat_health"]):
+            from content import tuned_value
+            key=run["ship_id"];ranks=extras["forge"];bonus=20*data["systems"]["perks"].get("hull",0)
+            old_max=round(old_hulls[key]*(1+.06*ranks.get("chassis",0)))+bonus
+            new_max=tuned_value(ships[key],"max_health",ranks)+bonus
+            run["health"]=max(1,min(new_max,run["health"]/old_max*new_max))
+        converted=dict(data,version=VERSION,extras=extras,run=run)
+        converted["enemies"]=[dict(record,elite=False) for record in data.get("enemies",[])]
+        return converted
+    if isinstance(data, dict) and data.get("version") == 11:
+        if data.get("ended"):
+            return dict(data, version=VERSION)
+        from expansion_state import defaults
+        converted = dict(data, version=12, extras=defaults(), run=dict(data["run"], tempest_shots=0))
+        converted["enemies"] = [dict(record, slow_time=0.0) for record in data.get("enemies",[])]
+        converted["bullets"] = [dict(record, source="", aim_target=None, frost=False) for record in data.get("bullets",[])]
+        converted["systems"] = dict(data["systems"], xp_gems=[dict(gem,rarity="normal") for gem in data["systems"]["xp_gems"]])
+        if data.get("boss") is not None:
+            converted["boss"] = dict(data["boss"],slow_time=0.0)
+        return migrate(converted,ships,enemy_types)
     if isinstance(data, dict) and data.get("version") == 10:
         if data.get("ended"):
             return dict(data, version=VERSION)
-        converted = dict(data, version=VERSION)
+        converted = dict(data, version=11)
         converted["hostile_bullets"] = [dict(record, hold_time=0.0) for record in data.get("hostile_bullets", [])]
         converted["danger_zones"] = [dict(record, kind="blast") for record in data.get("danger_zones", [])]
         boss = data.get("boss")
         if boss is not None and boss["chapter"] == 4:
             converted["boss"] = dict(boss, skill="", skill_index=-1, skill_time=1.5, skill_duration=1.5)
-        return converted
+        return migrate(converted, ships, enemy_types)
     if isinstance(data, dict) and data.get("version") == 9:
         if data.get("ended"):
             return dict(data, version=VERSION)

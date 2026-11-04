@@ -6,7 +6,7 @@ import savegame
 import progression
 from progression import UPGRADES, SHIP_COSTS, PARENTS
 from ships import SHIPS, EVOLUTION_LEVELS
-from campaign import Enemy
+from campaign import Enemy, ENEMY_TYPES
 from loot import ExperienceGem, Pickup
 
 V = pygame.Vector2
@@ -50,7 +50,7 @@ class SurvivalSystems:
         state.update(perks=dict(self.perks), perk_choices=list(self.perk_choices),
                      dash_direction=list(self.dash_direction),
                      dash_hits=[indices[key] for key in self.dash_hits if key in indices],
-                     xp_gems=[dict(pos=list(gem.pos), value=gem.value, life=gem.life, phase=gem.phase)
+                     xp_gems=[dict(pos=list(gem.pos), value=gem.value, life=gem.life, phase=gem.phase, rarity=gem.rarity)
                               for gem in self.xp_gems if gem.life > 0])
         return state
 
@@ -62,7 +62,7 @@ class SurvivalSystems:
         self.dash_hits = {id(enemies[index]) for index in state["dash_hits"]}
         self.xp_gems = []
         for record in state["xp_gems"]:
-            gem = ExperienceGem(record["pos"], record["value"])
+            gem = ExperienceGem(record["pos"], record["value"], record["rarity"])
             gem.life, gem.phase = record["life"], record["phase"]
             self.xp_gems.append(gem)
         self.support_beams = []
@@ -71,13 +71,14 @@ class SurvivalSystems:
         self.reset_weapon_motion()
 
     def armor_value(self):
-        return SHIPS[self.ship_id]["armor"] + self.perks.get("armor", 0) * 20
+        return self.stat_override("armor_cap",self.hull_stat("armor") + self.perks.get("armor", 0) * 20)
 
     def move_speed(self):
-        return SHIPS[self.ship_id]["move_speed"] * (1 + .08 * self.perks.get("speed", 0))
+        speed=self.stat_override("speed",self.hull_stat("move_speed") * (1 + .08 * self.perks.get("speed", 0)))
+        return speed*(.35 if self.ship_id=="lance" and self.charge_time>0 else 1)
 
     def pickup_radius(self):
-        return 28 + self.perks.get("magnet", 0) * 8
+        return self.stat_override("magnet",28 + self.perks.get("magnet", 0) * 8)
 
     def save_profile(self, candidate=None):
         if self.profile_error:
@@ -90,8 +91,15 @@ class SurvivalSystems:
             self.workshop_status = str(exc)
             return False
 
-    def award_parts(self, amount):
-        self.currency = min(100_000_000, self.currency + int(amount))
+    def award_parts(self, amount, position=None):
+        amount = max(0,int(amount))
+        previous=self.currency
+        debt = min(self.extra["fine_debt"],amount)
+        self.extra["fine_debt"] -= debt
+        self.currency = min(100_000_000, self.currency + amount-debt)
+        if amount>0:
+            self.combat_text(self.player if position is None else position,
+                             f"+{self.currency-previous} CREDIT"+(f" / {debt} FINE PAID" if debt else ""),(255,221,105),1.4)
 
     def craft_ship(self, ship_id):
         if ship_id not in SHIPS or self.profile_error:
@@ -133,9 +141,10 @@ class SurvivalSystems:
         if self.perks.get(name, 0) >= UPGRADES[name]["limit"]:
             return
         self.perks[name] = self.perks.get(name, 0) + 1
+        self.record_discovery("upgrade:"+name)
         self.perk_choices = []
         self.sync_health()
-        self.max_shield = SHIPS[self.ship_id].get("max_shield", 0) + self.perks.get("shield", 0)
+        self.max_shield = int(self.stat_override("max_shield", SHIPS[self.ship_id].get("max_shield", 0) + self.perks.get("shield", 0)))
         if name == "shield":
             self.shield = min(self.max_shield, self.shield + 1)
         self.audio.play("evolve")
@@ -161,6 +170,7 @@ class SurvivalSystems:
             gem.update(dt, self.player, self.pickup_radius())
             if gem.life > 0 and (gem.pos - self.player).length_squared() < (self.player_radius + 8) ** 2:
                 gem.life = 0
+                self.audio.play("xp")
                 self.add_xp(gem.value, self.player)
                 if self.mode != "playing":
                     break
@@ -172,10 +182,21 @@ class SurvivalSystems:
         enemy.max_hp *= scale
         enemy.hp = enemy.max_hp
         enemy.speed *= 1 + self.stage_index * .004
-        enemy.xp = max(1, round(enemy.xp * .38 * (1 + self.stage_index * .008)))
+        enemy.xp = max(1, round(enemy.xp * .55 * (1 + self.stage_index * .025)))
+        if (not fragment and not ENEMY_TYPES[kind].get("miniboss") and self.stage.number>=6
+                and (self.extra["elite_wave"]!=self.wave or random.random()<.12)):
+            enemy.elite=True
+            enemy.max_hp*=2.7
+            enemy.hp=enemy.max_hp
+            enemy.speed*=1.15
+            enemy.xp*=3
+            enemy.value=round(enemy.value*2.5)
+            self.extra["elite_wave"]=self.wave
+            self.record_discovery("elite:"+kind)
         toward = self.player - enemy.pos
         enemy.facing = toward.normalize() if toward.length_squared() else V(1, 0)
         self.enemies.append(enemy)
+        self.discover("enemy:" + kind)
         return enemy
 
     def summon_reinforcements(self, copies=2):
@@ -193,6 +214,7 @@ class SurvivalSystems:
         self.boss_summon = 7.0
 
     def update_encounter(self, dt):
+        self.maybe_spawn_miniboss()
         if self.stage.boss:
             if self.boss and self.boss.hp > 0:
                 if self.boss.stun_time > 0:
@@ -210,7 +232,7 @@ class SurvivalSystems:
             quota = progression.wave_size(self.stage, self.wave)
             self.spawn_timer -= dt
             if self.spawned < quota and self.spawn_timer <= 0:
-                count = min(3 + self.stage.chapter // 2, quota - self.spawned, 120 - len(self.enemies))
+                count = min(2, quota - self.spawned, 28 - len(self.enemies))
                 for _ in range(max(0, count)):
                     self.spawn_enemy(random.choices(self.stage.pool, weights=self.stage.weights, k=1)[0])
                     self.spawned += 1
@@ -270,8 +292,12 @@ class SurvivalSystems:
             along = offset.dot(self.thrust_direction)
             lateral = offset - self.thrust_direction * along
             if 0 < along < reach + target.radius and lateral.length_squared() < (target.radius + 12) ** 2:
+                alive=target.hp>0
                 self.damage_target(target, self.weapon_damage() * .45)
-        self.audio.play("heavy")
+                if alive:
+                    self.dash_cooldown=max(0,self.dash_cooldown-.5/self.aegis_rate_scale())
+        self.audio.weapon(self.ship_id,"thrust")
+        self.emit_fleet_fx("slash",self.player,self.thrust_direction)
 
     def fire_dash(self):
         if self.dash_cooldown > 0 or self.dash_remaining > 0:
@@ -282,10 +308,11 @@ class SurvivalSystems:
         self.dash_direction = self.aim_direction()
         self.dash_power = .8 + fraction * 1.6
         self.dash_speed = (120 + 420 * fraction) / self.dash_remaining
-        self.dash_cooldown = 2 + self.dash_remaining
+        self.dash_cooldown = SHIPS[self.ship_id].get("dash_recovery",5) + self.dash_remaining
         self.dash_hits = set()
         self.charge_time = 0
-        self.audio.play("heavy")
+        self.audio.weapon(self.ship_id,"dash")
+        self.emit_fleet_fx("ring",self.player,self.dash_direction,scale=1.5)
 
     def advance_dash(self, dt):
         old = self.player.copy()
@@ -306,6 +333,10 @@ class SurvivalSystems:
             if (target.pos - nearest).length_squared() < (target.radius + self.player_radius + 14) ** 2:
                 self.dash_hits.add(key)
                 self.damage_target(target, self.weapon_damage() * self.dash_power)
+                recovered=max(0,self.energy_capacity()-self.energy)*.20
+                self.energy=min(self.energy_capacity(),self.energy+recovered)
+                if self.energy>=25:self.energy_lock=False
+                if recovered>.01:self.combat_text(self.player,f"+{recovered:.1f} ENERGY",(102,218,255))
         self.burst(old, (107, 170, 255), 1, .35)
 
     def support_position(self, name, index=0):
@@ -353,14 +384,15 @@ class SurvivalSystems:
                 center = self.support_position(name)
                 for target in list(self.targets()):
                     if (target.pos - center).length_squared() < (target.radius + 48) ** 2:
-                        self.damage_target(target, (4 + self.level * .10) * (1 + .25 * (rank - 1)))
+                        self.damage_target(target, (12 + self.level * .18) * (1 + .30 * (rank - 1)))
             elif name in ("ranged_drone", "missiles") and nearest:
                 origin = self.support_position(name)
                 direction = nearest.pos - origin
                 ship = dict(SHIPS[self.ship_id], damage=1, bullet_radius=5, shots=1, pierce=0, blast_radius=0, ricochets=0)
                 bullet = self.Bullet(origin, direction.normalize() if direction.length_squared() else V(1, 0), ship,
                                      "missile" if name == "missiles" else "plasma")
-                bullet.damage = (2.8 + self.level * .08) * (1 + .22 * (rank - 1))
+                bullet.source = "support"
+                bullet.damage = (4 + self.level * .10) * (1 + .25 * (rank - 1))
                 bullet.homing = name == "missiles"
                 bullet.vel = (direction.normalize() if direction.length_squared() else V(1, 0)) * (390 if bullet.homing else 600)
                 bullet.blast_radius = 24 if bullet.homing else 0

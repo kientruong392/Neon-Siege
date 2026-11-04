@@ -104,11 +104,19 @@ def build(name):
     # Spec, work, distribution and cache files all stay in ignored deployment/.
     with tempfile.TemporaryDirectory(prefix=".build-", dir=deployment) as temporary:
         work = checked_path(Path(temporary), deployment)
+        from audio_cache import prepare_music
+        # Reuse fingerprinted files across builds; ship ready-to-play PCM so
+        # even a clean install never competes with gameplay to compose music.
+        music = work / "music"
+        music.mkdir()
+        for path in prepare_music(checked_path(deployment / ".music-cache", deployment)):
+            shutil.copy2(path, music / path.name)
         command = [
             sys.executable, "-m", "PyInstaller", "--onedir", "--windowed",
             "--noconfirm", "--clean", "--noupx", "--name", name,
             "--distpath", str(work / "dist"), "--workpath", str(work / "work"),
             "--specpath", str(work), "--add-data", f"{ROOT / 'assets'}:assets",
+            "--add-data", f"{music}:assets/music",
             str(ROOT / "game.py"),
         ]
         environment = dict(os.environ, PYINSTALLER_CONFIG_DIR=str(work / "cache"),

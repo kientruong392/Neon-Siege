@@ -58,19 +58,32 @@ BALANCE = {
 }
 for _name, (_speed, _delay, _damage, _armor) in BALANCE.items():
     SHIPS[_name].update(move_speed=_speed, fire_delay=_delay, damage=_damage, armor=_armor)
-SHIPS["reaper"].update(mode="fan", title="Hold fire to widen the aimed blade fan", melee_range=145, fan_max=260, fan_charge=2.5)
-SHIPS["aegis"].update(mode="dash", title="Charge and release a piercing dash", charge_max=2.0, melee_range=65)
-SHIPS["lance"].update(bullet_radius=18, charge_bonus=1135, blast_radius=310, pierce=0,
-                       title="Charged cannon: first-impact detonation / charge grows blast")
+for _key,_hp in {"raptor":480,"bulwark":560,"specter":500,"vanguard":620,
+                 "tempest":950,"prism":1000,"titan":1200,"lance":1050,"hydra":1000,
+                 "nova":1100,"reaper":1150,"aegis":1350}.items():
+    SHIPS[_key]["max_health"]=_hp
+SHIPS["tempest"]["move_speed"]=205
+SHIPS["titan"].update(shots=1,parallel=False,bullet_radius=5,bullet_speed=1350,pierce=2,
+                     side_bullet_radius=11,side_bullet_speed=1100,
+                     fire_delay=.96,missile_delay=2.5,rocket_speed=270,
+                     mode="pulse_laser",title="Pulse beam + twin round laser bolts + four slow homing rockets")
+SHIPS["vanguard"].update(melee_range=172,title="Hold fire: wide close-range shockwave")
+SHIPS["reaper"].update(fire_delay=.85, mode="fan", title="Release: each blood mark heals 30% current damage + 20% missing HP / stored blood grants up to +50% damage",
+                      melee_range=145, fan_max=260, fan_charge=2.5,
+                      blood_levels=10,blood_step=3,blood_hits_per_level=3,blood_damage_ratio=.30,blood_missing_hp_ratio=.20)
+SHIPS["aegis"].update(mode="dash", title="Charge and release a piercing dash", charge_max=2.0, charge_rate=2.0, melee_range=65)
+SHIPS["lance"].update(bullet_radius=18, charge_bonus=1135, blast_radius=310, pierce=0,charge_max=4.5,
+                       title="4.5s charge / heavy movement penalty / first-impact detonation")
 SHIPS["raptor"].update(burst_count=2, burst_interval=.085, title="Rapid double-tap cannon")
-SHIPS["hydra"].update(burst_count=2, burst_interval=.10, title="Two volleys of five piercing plasma streams")
-SHIPS["prism"].update(beam_width=38, beam_duration=20.0, beam_cooldown=5.0,
-                       title="High-power fading beam / 20s heat limit / 5s reset")
-SHIPS["nova"].update(ricochets=3, title="Explosive spread with three terrain ricochets")
-SHIPS["tempest"].update(stun_threshold=50, stun_duration=1.5, shock_radius=115,
+SHIPS["hydra"].update(name="FROST ARRAY", color=(112,222,255), burst_count=2, burst_interval=.10, title="Twin volleys of five ice lances; hits slow enemies")
+SHIPS["prism"].update(beam_width=38, beam_duration=20.0, beam_cooldown=2.0,
+                       title="Fading beam / heat cools at 2x use rate / overheat delays recovery 2s")
+SHIPS["nova"].update(ricochets=3, title="Chain blasts hit up to 3 foes / 10% chance of a healing flower")
+SHIPS["tempest"].update(stun_threshold=50, stun_duration=3.0, shock_radius=115,
                          shock_damage=.10, shock_targets=4,
-                         title="Fire 50 rounds: next shot chains 10% damage + stun to 4 foes")
-SHIPS["aegis"].update(thrust_range=118, thrust_delay=.42, title="Fast charged dash / straight thrust during cooldown")
+                         title="50 hits charge a 3s stun / double damage against any stunned foe")
+SHIPS["aegis"].update(thrust_range=118, thrust_delay=.42,dash_recovery=5.0,
+                     title="1s full charge / 5s recovery / thrust hits refund 0.5s / dash hits recover 20% missing energy")
 for _ship in SHIPS.values():
     _ship["description"] = _ship["title"]
 
@@ -91,6 +104,23 @@ SILHOUETTES = {
 }
 
 
+
+SHIP_SHAPES = {
+    "raptor": [(36,0),(0,8),(-25,24),(-16,4),(-25,0),(-16,-4),(-25,-24),(0,-8)],
+    "bulwark": [(22,8),(33,21),(-26,27),(-20,9),(-30,0),(-20,-9),(-26,-27),(33,-21),(22,-8)],
+    "specter": [(36,0),(9,9),(27,29),(-20,20),(-9,0),(-20,-20),(27,-29),(9,-9)],
+    "vanguard": [(32,0),(2,8),(25,35),(-17,25),(-29,0),(-17,-25),(25,-35),(2,-8)],
+    "tempest": [(42,0),(13,7),(-10,16),(-31,35),(-24,8),(-37,0),(-24,-8),(-31,-35),(-10,-16),(13,-7)],
+    "prism": [(35,0),(23,13),(6,24),(-20,29),(-33,12),(-25,0),(-33,-12),(-20,-29),(6,-24),(23,-13)],
+    "titan": [(29,12),(39,26),(16,34),(-31,36),(-25,13),(-40,8),(-40,-8),(-25,-13),(-31,-36),(16,-34),(39,-26),(29,-12)],
+    "lance": [(43,10),(1,15),(-10,30),(-34,22),(-22,7),(-36,0),(-22,-7),(-34,-22),(-10,-30),(1,-15),(43,-10),(21,0)],
+    "hydra": [(42,0),(15,7),(32,20),(8,19),(18,38),(-16,25),(-32,13),(-23,0),(-32,-13),(-16,-25),(18,-38),(8,-19),(32,-20),(15,-7)],
+    "nova": [(36,0),(19,10),(25,31),(2,26),(-13,39),(-23,20),(-39,12),(-28,0),(-39,-12),(-23,-20),(-13,-39),(2,-26),(25,-31),(19,-10)],
+    "reaper": [(51,0),(16,7),(39,27),(8,19),(-24,35),(-13,13),(-40,8),(-29,0),(-40,-8),(-13,-13),(-24,-35),(8,-19),(39,-27),(16,-7)],
+    "aegis": [(43,0),(24,13),(11,31),(-14,36),(-36,22),(-27,0),(-36,-22),(-14,-36),(11,-31),(24,-13)],
+}
+
+
 def _draw_ship(surface, center, ship_id, angle, scale=1, time=0, glow=True):
     data = SHIPS[ship_id]
     center = Vec(center)
@@ -101,7 +131,7 @@ def _draw_ship(surface, center, ship_id, angle, scale=1, time=0, glow=True):
     size = scale * (1.08 if tier == 2 else 1)
 
     def point(x, y):
-        return center + (forward * x + side * y) * size
+        return center + (forward * x * 1.08 + side * y * (.68 if tier == 2 else .78)) * size
 
     dark = tuple(max(9, component // 5) for component in color)
     shimmer = .5 + .5 * math.sin(time * 4.4 + len(ship_id))
@@ -111,7 +141,7 @@ def _draw_ship(surface, center, ship_id, angle, scale=1, time=0, glow=True):
         pygame.draw.circle(light, (*color, 22), (radius, radius), radius)
         pygame.draw.circle(light, (*color, 28), (radius, radius), int(radius * .65))
         surface.blit(light, center - Vec(radius))
-    points = [point(x, y) for x, y in SILHOUETTES[data["branch"]]]
+    points = [point(x, y) for x, y in SHIP_SHAPES.get(ship_id,SILHOUETTES[data["branch"]])]
     pygame.draw.polygon(surface, dark, points)
     pygame.draw.polygon(surface, color, points, max(1, round(2 * scale)))
     if tier:
@@ -122,7 +152,7 @@ def _draw_ship(surface, center, ship_id, angle, scale=1, time=0, glow=True):
     elif data["branch"] == "spread":
         for sign in (-1, 1):
             pygame.draw.line(surface, WHITE, point(-4, 13 * sign), point(15, 22 * sign), max(1, round(2 * scale)))
-    elif data["branch"] == "melee":
+    elif data["branch"] == "melee" and ship_id != "reaper":
         for sign in (-1, 1):
             blade = [point(15, 14 * sign), point(29, 32 * sign), point(-10, 23 * sign)]
             pygame.draw.polygon(surface, WHITE, blade, max(1, round(2 * scale)))
@@ -138,8 +168,8 @@ def _draw_ship(surface, center, ship_id, angle, scale=1, time=0, glow=True):
         elif ship_id == "lance":
             for sign in (-1, 1):
                 pygame.draw.line(surface, color, point(5, sign * 5), point(38, sign * 5), max(2, round(3 * scale)))
-        elif ship_id in ("reaper", "aegis"):
-            radius = int((30 if ship_id == "aegis" else 34) * size)
+        elif ship_id == "aegis":
+            radius = int(30 * size)
             pygame.draw.circle(surface, color, center, radius, 1)
             for index in range(3):
                 direction = Vec(1, 0).rotate(time * 180 + index * 120)
@@ -148,6 +178,42 @@ def _draw_ship(surface, center, ship_id, angle, scale=1, time=0, glow=True):
         else:
             for sign in (-1, 1):
                 pygame.draw.circle(surface, color, point(-7, sign * 15), max(2, round(4 * scale)), 1)
+    if tier == 2:
+        # Distinct secondary assemblies make each late hull readable at a glance.
+        for sign in (-1,1):
+            for index in range(3):
+                pygame.draw.line(surface, tuple(min(255,c+35) for c in color),
+                                 point(-17+index*6, sign*(16+index*2)),
+                                 point(-13+index*6, sign*(16+index*2)), max(1,round(scale)))
+        if ship_id=="prism":
+            for r in (10,15):
+                pygame.draw.circle(surface,color,point(18,0),max(2,round(r*size)),max(1,round(scale)))
+        elif ship_id=="tempest":
+            for sign in (-1,1):
+                pygame.draw.line(surface,WHITE,point(2,sign*6),point(40,sign*6),max(1,round(2*scale)))
+        elif ship_id=="titan":
+            for sign in (-1,1):
+                for x in (-15,-4,7):
+                    pygame.draw.circle(surface,WHITE,point(x,sign*27),max(1,round(3*scale)),max(1,round(scale)))
+        elif ship_id=="lance":
+            for x in (-5,6,17,28):
+                pygame.draw.line(surface,color,point(x,-11),point(x,11),max(1,round(scale)))
+        elif ship_id=="hydra":
+            for index in range(5):
+                tip=point(25-abs(index-2)*5,(index-2)*12)
+                pygame.draw.lines(surface,WHITE,False,[tip+side*5*size,tip+forward*9*size,tip-side*5*size],max(1,round(scale)))
+        elif ship_id=="nova":
+            for index in range(6):
+                p=center+Vec(27*size,0).rotate(index*60+time*16)
+                pygame.draw.circle(surface,color,p,max(2,round(5*scale)),max(1,round(scale)))
+        elif ship_id=="reaper":
+            for sign in (-1,1):
+                blade=[point(-21,sign*30),point(8,sign*15),point(40,sign*27),point(12,sign*10)]
+                pygame.draw.polygon(surface,(48,9,26),blade)
+                pygame.draw.lines(surface,WHITE,False,blade[:3],max(1,round(2*scale)))
+                pygame.draw.line(surface,color,point(-23,sign*8),point(38,sign*3),max(1,round(scale)))
+        elif ship_id=="aegis":
+            pygame.draw.polygon(surface,WHITE,[point(8,0),point(-8,10),point(-19,0),point(-8,-10)],max(1,round(2*scale)))
     for sign in (-1, 1):
         beacon = point(-11, sign * (7 + tier * 3))
         pygame.draw.circle(surface, color, beacon, max(1, round(2 * scale)))
@@ -155,7 +221,7 @@ def _draw_ship(surface, center, ship_id, angle, scale=1, time=0, glow=True):
             pygame.draw.circle(surface, WHITE, beacon, max(1, round(scale)))
     draw_exhaust(surface, center, forward, color, rear=18 * size, lateral=(5 + tier * 3) * size,
                  length=(10 + shimmer * 11) * scale, width=max(1, 2 * scale))
-    if tier == 2:
+    if tier == 2 and ship_id != "reaper":
         radius = int(41 * scale)
         pygame.draw.arc(surface, tuple(component // 2 for component in color),
                         (center.x - radius, center.y - radius, radius * 2, radius * 2),

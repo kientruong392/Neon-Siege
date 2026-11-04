@@ -4,6 +4,7 @@ import random
 import pygame
 from environment_art import ART, draw_satellite
 from effects import draw_exhaust
+from content import StationJunk
 from terrain_art import float_offset, stream_offset
 from collections import OrderedDict
 
@@ -12,8 +13,8 @@ V = pygame.Vector2
 
 class RestWorld:
     SCALE = 2
-    VENDORS = (V(-880, -250), V(780, -490), V(750, 590))
-    GATE = V(-560, 900)
+    VENDORS = (V(-880, -250), V(780, -490), V(750, 590), V(-780, 540))
+    GATE = V(0, 1060)
     ENTRANCE = V(0, 285)
     ENTRY = V(0, 400)
     DOCK = V(0, 0)
@@ -64,6 +65,25 @@ class RestWorld:
         self.equipment = [(point, size * .33) for point, size, _ in self.machines]
         self.equipment += [(p, 52) for p in self.VENDORS]
         self.equipment += [(self.GATE + V(sign * 79, 0), 25) for sign in (-1, 1)]
+        self.junk = []
+        # These are the original glowing machinery props, now destructible.
+        for point,size,kind in self.machines:
+            junk=StationJunk(len(self.junk),point)
+            junk.art,junk.size,junk.radius=kind,size,max(16,size*.28)
+            self.junk.append(junk)
+        self.machines=[]
+        self.equipment=[(p,52 if i<3 else 109) for i,p in enumerate(self.VENDORS)]
+        self.equipment += [(self.GATE+V(sign*79,0),25) for sign in (-1,1)]
+        for attempt in range(2400):
+            point = V(rng.uniform(self.bounds.left+80,self.bounds.right-80),rng.uniform(self.bounds.top+80,self.bounds.bottom-80))
+            if (self.blocked(point,18) or (point-self.ENTRY).length_squared()<110**2
+                    or (point-self.GATE).length_squared()<150**2
+                    or abs(point.x)<110 and point.y>285
+                    or any((point-junk.pos).length_squared()<(42+junk.radius)**2 for junk in self.junk)):
+                continue
+            self.junk.append(StationJunk(len(self.junk),point))
+            if len(self.junk)>=150:
+                break
         self.update(0)
 
     def make_deck(self, rng):
@@ -151,6 +171,8 @@ class RestWorld:
 
     def blocked(self, position, radius=1):
         pos = V(position)
+        if any(junk.hp>0 and (pos-junk.pos).length_squared()<(radius+junk.radius)**2 for junk in getattr(self,"junk",())):
+            return True
         if (pos.x < self.bounds.left + radius or pos.x > self.bounds.right - radius
                 or pos.y < self.bounds.top + radius or pos.y > self.bounds.bottom - radius):
             return True
@@ -234,6 +256,10 @@ class RestWorld:
 
     def draw_merchant(self, surface, point, index):
         p = V(point)
+        if index==3:
+            from merchant_art import draw_freighter
+            draw_freighter(surface,p,self.time)
+            return
         colors = ((255, 196, 100), (181, 137, 255), (97, 215, 237))
         color = colors[index]
         dark = tuple(c // 5 for c in color)
@@ -329,3 +355,6 @@ class RestWorld:
         pygame.draw.ellipse(surface, (22, 67, 83), (gate.x - 68, gate.y - 34, 136, 68), 7)
         pygame.draw.ellipse(surface, (89, 227, 244), (gate.x - 65, gate.y - 31, 130, 62), 2)
         pygame.draw.ellipse(surface, (208, 248, 255), (gate.x - 61, gate.y - 27, 122, 54), 1)
+        for junk in self.junk:
+            if junk.hp > 0 and visible.collidepoint(junk.pos-camera):
+                junk.draw(surface,camera)

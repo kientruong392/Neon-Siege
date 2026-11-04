@@ -19,11 +19,15 @@ class VoyageSystems:
     TURN_SPEED_DEGREES = 540.0
     BOOST_ENERGY_COST = 20
     BOOST_DURATION = .30
+    # Restore the pre-doubling boost baseline (205 * 5.5), still independent of
+    # flight-speed upgrades, debuffs, hull choice and Lance's charge penalty.
+    BOOST_SPEED = 1127.5
 
     def init_voyage(self):
         for key, value in progression.default_voyage().items():
             setattr(self, key, copy.deepcopy(value))
         self.run_id = secrets.token_hex(12)
+        self.init_expansion()
         self.armor = float(self.armor_value())
         self.boost_direction = V(1, 0)
         self.station_origin = V()
@@ -128,8 +132,10 @@ class VoyageSystems:
         if data["mode"] == "upgrade":
             systems["perk_choices"] = list(self.perk_choices)
         voyage = progression.default_voyage()
-        voyage.update(run_id=secrets.token_hex(12), armor=float(self.armor_value()))
-        data.update(chapter_restart=True, systems=systems, voyage=voyage,
+        voyage.update(run_id=secrets.token_hex(12), armor=float(self.armor_value()),energy=self.energy_capacity())
+        extras = self.expansion_snapshot()
+        extras.update(loots=[], placed=[], rift=None, station_broken=[], station_crimes=0, mini_spawned=False, reaper_bank=0.0, reaper_hits=0)
+        data.update(extras=extras, chapter_restart=True, systems=systems, voyage=voyage,
                     pending_intel=[], enemies=[], bullets=[], bullet_hits=[], hostile_bullets=[],
                     danger_zones=[], medkits=[], boss=None, pickups=[], prop_changes=[],
                     buffs={name: 0.0 for name in self.buffs})
@@ -157,7 +163,7 @@ class VoyageSystems:
         self.volume_dragging = False
         self.change_mode("retreat")
         self.audio.set_track("battle")
-        self.audio.play("boost")
+        self.audio.weapon(self.ship_id,"boost")
         return True
 
     def complete_retreat(self):
@@ -165,7 +171,7 @@ class VoyageSystems:
         self.at_station = False
         self.docked = False
         self.change_mode("main_menu")
-        self.audio.set_track("battle")
+        self.audio.set_track("harbor",0)
         self.menu_status = f"CARGO SECURED / CONTINUE TO REPLAY CHAPTER {self.stage.chapter + 1}"
         self.refresh_save()
 
@@ -185,7 +191,7 @@ class VoyageSystems:
         for vendor in range(3):
             for index, kind in enumerate(PART_TYPES):
                 ship_id = focus if vendor == 0 else rng.choice([key for key in SHIPS if key != "falcon"])
-                price = (10 if SHIPS[ship_id]["tier"] == 1 else 24) + index * 2
+                price = (180 if SHIPS[ship_id]["tier"] == 1 else 480) + index * 35
                 offers.append(dict(part=f"{ship_id}:{kind}", price=price, vendor=vendor, sold=False))
         return offers
 
@@ -244,23 +250,32 @@ class VoyageSystems:
         self.reset_weapon_motion()
         self.space_devices = None
         self.arena = RestWorld(self.stage, self.world_seed)
+        self.prepare_station_expansion()
         self.change_mode("rest")
         self.begin_scene_fade()
-        self.audio.set_track("battle")
+        self.audio.set_track("harbor",self.stage.chapter)
         self.save_game(automatic=True)
 
     def leave_rest(self):
         if not self.at_station or self.docked:
             return
+        if self.police_active:self.escape_police()
         if not self.save_game(automatic=True):
-            self.station_status = "Cannot checkpoint. Check your save folder before leaving."
+            self.station_status="Cannot checkpoint. Check your save folder before leaving."
             return
-        self.at_station = False
-        self.player = self.station_origin.copy()
-        self.start_level(self.stage_index + 1)
+        self.begin_frozen_scene("station_jump")
+
+    def complete_station_jump(self):
+        self.at_station=False
+        self.player=self.station_origin.copy()
+        self.start_level(self.stage_index+1)
 
     def station_interact(self):
         if not self.at_station:
+            return
+        if self.police_active:
+            if (self.player-RestWorld.GATE).length_squared()<105**2:self.leave_rest()
+            else:self.notice("SECURITY LOCKDOWN / ESCAPE THROUGH THE SOUTH GATE")
             return
         if self.docked:
             self.docked = False
@@ -284,9 +299,13 @@ class VoyageSystems:
             self.audio.play("shield")
             return
         for index, pos in enumerate(RestWorld.VENDORS):
-            if (self.player - pos).length_squared() < 124 ** 2:
+            if (self.player - pos).length_squared() < (124 if index<3 else 170) ** 2:
                 self.station_vendor = index
                 self.station_status = ""
+                self.shop_tab = "parts" if index<3 else "serums"
+                self.shop_page = 0
+                self.commerce.selected = None
+                self.commerce.context = None
                 self.change_mode("station_shop")
                 return
         if (self.player - RestWorld.GATE).length_squared() < 105 ** 2:
@@ -339,13 +358,13 @@ class VoyageSystems:
         self.boost_cd = max(0, self.boost_cd - dt)
         self.nitro = bool(shifting and not self.energy_lock and self.energy > 0 and self.boost_left <= 0)
         if self.nitro:
-            self.energy = max(0, self.energy - 22 * dt)
+            self.energy = max(0, self.energy - (22 / 3) * dt)
             self.energy_delay = 2.5
             if self.energy <= .01:
                 self.energy_lock = True
                 self.nitro = False
         elif self.energy_delay <= 0 and self.boost_left <= 0:
-            self.energy = min(100, self.energy + 1.8 * dt)
+            self.energy = min(self.energy_capacity(), self.energy + self.energy_recovery_rate() * dt)
         if self.energy_lock and self.energy >= 25:
             self.energy_lock = False
         target = .80 if self.boost_left > 0 else .89 if self.nitro else 1
@@ -355,20 +374,28 @@ class VoyageSystems:
     def move_expedition_player(self, dt, movement, shifting=False):
         if self.at_station and self.docked:
             return
+        self.boost_active_frame = self.boost_left > 0
         self.movement_input = V(movement)
         if movement.length_squared():
             self.move_heading = movement.normalize()
         multiplier = self.update_thrusters(dt, shifting and movement.length_squared() > 0)
         if self.boost_left > 0:
             travel = min(dt, self.boost_left)
-            self.player = self.arena.move(self.player, self.boost_direction * self.move_speed() * 5.5 * travel, self.player_radius)
+            self.player = self.arena.move(self.player, self.boost_direction * self.BOOST_SPEED * travel, self.player_radius)
             self.boost_left = max(0, self.boost_left - dt)
             self.burst(self.player, (89, 204, 255), 1, .3)
         elif self.dash_remaining > 0:
             self.advance_dash(dt)
         else:
             direction = movement.normalize() if movement.length_squared() else V()
-            speed = self.move_speed() * multiplier * self.arena.movement_scale(self.player)
+            terrain_scale=self.arena.movement_scale(self.player)
+            if self.space_devices:
+                terrain_scale*=self.space_devices.movement_scale(self.player)
+            slowed=terrain_scale<.999
+            if slowed and not self.player_slowed:
+                self.combat_text(self.player-V(0,25),"SLOWED",(134,226,255))
+            self.player_slowed=slowed
+            speed = self.move_speed() * multiplier * terrain_scale
             if self.buffs["speed"] > 0:
                 speed *= 1.35
             gravity = V()
@@ -410,10 +437,10 @@ class VoyageSystems:
             else:
                 self.health = min(self.max_health, self.health + 8 * dt)
                 self.armor = min(self.armor_value(), self.armor + 12 * dt)
-                self.energy = min(100, self.energy + 8 * dt)
+                self.energy = min(self.energy_capacity(), self.energy + 8 * dt)
                 if self.energy >= 25:
                     self.energy_lock = False
-                full = self.health >= self.max_health and self.armor >= self.armor_value() and self.energy >= 100
+                full = self.health >= self.max_health and self.armor >= self.armor_value() and self.energy >= self.energy_capacity()
                 if full and not self.dock_saved and self.dock_save_retry <= 0:
                     self.dock_saved = self.save_game(automatic=True)
                     self.dock_save_retry = 5

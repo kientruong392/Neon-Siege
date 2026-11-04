@@ -76,6 +76,10 @@ class CardPanels:
 
     def toggle(self, name):
         self.capture = False
+        self.game.drag_item = None
+        self.game.drag_candidate=self.game.drag_origin=self.game.drag_start=None
+        self.game.drop_quantity=None
+        self.game.inventory_selected = None
         if self.game.info_panel == name:
             self.game.info_panel = ""
         else:
@@ -91,6 +95,14 @@ class CardPanels:
         state["selected"] = None
 
     def blocks_fire(self):
+        if self.game.info_panel:
+            return True
+        if self.game.mode in ("playing","rest"):
+            mouse = self.game.mouse_position()
+            if self.game.hotbar_rect().collidepoint(mouse) or self.game.bind_slot is not None:
+                return True
+            if self.game.info_panel == "inventory":
+                return self.capture or self.game.inventory_rect().collidepoint(mouse)
         return self.capture or self.game.info_panel == "upgrades" or bool(self.game.info_panel and
                                     self.rect(self.game.world_size()).collidepoint(self.game.mouse_position()))
 
@@ -98,6 +110,8 @@ class CardPanels:
         if event.type == pygame.MOUSEBUTTONUP and event.button == 1:
             self.capture = False
         if not self.game.info_panel or self.game.mode not in ("playing", "rest"):
+            return False
+        if self.game.info_panel in ("inventory","character","help"):
             return False
         rect = self.rect(self.game.world_size())
         position = self.game.mouse_position(getattr(event, "pos", None))
@@ -227,7 +241,7 @@ class CardPanels:
         pygame.draw.rect(surface, (54, 126, 149), rect, 2, border_radius=13)
         self.game.icons.draw(surface, "utility" if inventory else "upgrades",
                              "cargo" if inventory else "damage", (rect.x + 28, rect.y + 21), 28)
-        self.label(surface, "CARGO / B" if inventory else "SYSTEMS / F1", self.heading, CYAN,
+        self.label(surface, "CARGO / B" if inventory else "SYSTEMS / U", self.heading, CYAN,
                    pos=(rect.x + 49, rect.y + 9))
         if inventory:
             self.game.icons.draw(surface, "utility", "credits", (rect.right - 174, rect.y + 21), 22)
@@ -274,7 +288,7 @@ class CardPanels:
             self.wrap(surface, description, self.small, MUTED, pygame.Rect(rect.x + 18, rect.bottom - 31, rect.width - 36, 27))
         else:
             self.wrap(surface, "S = secured parts. R = run cargo; retreat to keep it. Cards never spend or equip anything." if inventory else
-                      "The battle keeps running. Close with F1 or X; open Settings with ESC to pause.",
+                      "The battle keeps running. Close with U or X; open Settings with ESC to pause.",
                       self.small, GOLD, pygame.Rect(rect.x + 18, rect.bottom - 44, rect.width - 36, 32))
 
     def draw_installed(self, surface):
@@ -284,7 +298,7 @@ class CardPanels:
         surface.blit(shade, (0, 0))
         pygame.draw.rect(surface, (8, 19, 35), rect, border_radius=14)
         pygame.draw.rect(surface, (77, 174, 202), rect, 2, border_radius=14)
-        self.label(surface, "INSTALLED SYSTEMS / F1", self.heading, CYAN, pos=(rect.x+22, rect.y+18))
+        self.label(surface, "INSTALLED SYSTEMS / U", self.heading, CYAN, pos=(rect.x+22, rect.y+18))
         self.label(surface, f"{len(self.entries())} SYSTEMS / {sum(self.game.perks.values())} TOTAL RANKS",
                    self.detail, GOLD, pos=(rect.x+22,rect.y+52))
         controls = self.controls(rect)
@@ -320,5 +334,5 @@ class CardPanels:
         else:
             self.label(surface,"ONLY YOUR CHOSEN UPGRADES / WHEEL OR PGUP-DN TO CHANGE PAGE",
                        self.small,MUTED,pos=(rect.x+22,rect.bottom-60))
-        self.label(surface,"LIVE BATTLE / F1 CLOSE / ESC SETTINGS TO PAUSE",self.small,GOLD,
+        self.label(surface,"LIVE BATTLE / U CLOSE / ESC SETTINGS TO PAUSE",self.small,GOLD,
                    center=(rect.centerx,rect.bottom-15))

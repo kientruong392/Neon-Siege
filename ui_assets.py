@@ -8,7 +8,7 @@ import math
 from pathlib import Path
 import pygame
 from progression import UPGRADES, PART_TYPES
-from ships import SHIPS, SILHOUETTES
+from ships import SHIPS, SILHOUETTES, SHIP_SHAPES
 
 V = pygame.Vector2
 ROOT = Path(__file__).resolve().parent / "assets" / "ui"
@@ -227,7 +227,7 @@ def render_component(key, size=128):
     tier = ship["tier"]
     number = list(SHIPS).index(ship_id)
     if kind == "chassis":
-        points = [(64 + y * 1.48, 68 - x * 1.48) for x, y in SILHOUETTES[ship["branch"]]]
+        points = [(64 + y * 1.05, 68 - x * 1.2) for x, y in SHIP_SHAPES.get(ship_id,SILHOUETTES[ship["branch"]])]
         p.poly(points, width=3)
         p.line([(64, 25), (64, 88)], WHITE, 2)
         p.poly([(64, 42), (76, 68), (64, 82), (52, 68)], WHITE, width=1)
@@ -256,11 +256,14 @@ def render_component(key, size=128):
             for sign in (-1, 1):
                 p.poly([(64 + sign * 24, 37), (64 + sign * 46, 19), (64 + sign * 38, 83),
                         (64 + sign * 24, 67)], WHITE)
-        elif mode == "laser":
+        elif mode in ("laser","pulse_laser"):
             p.poly(regular((64, 75), 36, 6))
             p.crystal((64, 71), 22, WHITE)
             p.line([(64, 48), (64, 9)], p.color, 6, True)
             p.line([(64, 48), (64, 9)], WHITE, 2)
+            if mode=="pulse_laser":
+                for x in (18,34,94,110):
+                    p.poly([(x,53),(x+5,68),(x+5,100),(x-5,100),(x-5,68)])
         elif mode == "charge":
             for x in (42, 86):
                 p.plate(x - 7, 21, 14, 75)

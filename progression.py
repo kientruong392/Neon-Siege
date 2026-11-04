@@ -39,7 +39,8 @@ def recipe(ship_id):
 
 
 def empty_profile():
-    return dict(version=2, parts=0, crafted=["falcon"], components={}, settled_runs=[])
+    return dict(version=3, parts=0, crafted=["falcon"], components={}, settled_runs=[],
+                tuning={}, discoveries=[], introduced_ships=[])
 
 
 def valid_cargo(cargo):
@@ -55,8 +56,10 @@ def load_profile(path):
         if set(profile) != {"version", "parts", "crafted"}:
             raise savegame.SaveError("Invalid old Workshop data; original file kept.")
         profile = dict(profile, version=2, components={}, settled_runs=[])
+    if isinstance(profile, dict) and profile.get("version") == 2:
+        profile = dict(profile, version=3, tuning={}, discoveries=[], introduced_ships=[])
     if (not isinstance(profile, dict) or set(profile) != set(empty_profile())
-            or profile["version"] != 2 or type(profile["parts"]) is not int
+            or profile["version"] != 3 or type(profile["parts"]) is not int
             or not 0 <= profile["parts"] <= 100_000_000 or not isinstance(profile["crafted"], list)
             or not 1 <= len(profile["crafted"]) <= len(SHIPS)
             or any(not isinstance(name, str) or name not in SHIPS for name in profile["crafted"])
@@ -65,6 +68,34 @@ def load_profile(path):
             or len(profile["settled_runs"]) > 128
             or any(not isinstance(key, str) or not 1 <= len(key) <= 64 for key in profile["settled_runs"])):
         raise savegame.SaveError("Workshop data is invalid; the original file was kept.")
+    from content import TUNING_LIMIT, tuning_limit
+    if (not isinstance(profile["tuning"], dict) or any(
+            ship not in SHIPS or not isinstance(ranks, dict) or any(
+                kind not in PART_TYPES or type(rank) is not int or not 0 <= rank <= TUNING_LIMIT
+                for kind, rank in ranks.items()) for ship, ranks in profile["tuning"].items())
+            or not isinstance(profile["discoveries"], list) or len(profile["discoveries"]) > 200
+            or any(not isinstance(key, str) or len(key) > 80 for key in profile["discoveries"])
+            or not isinstance(profile["introduced_ships"], list)
+            or any(key not in SHIPS for key in profile["introduced_ships"])):
+        raise savegame.SaveError("Invalid tuning or discovery archive.")
+    # Old tier-1 ranks remain valid input. Return the excess part investment
+    # without rewriting player files just by opening the menu. A normal profile
+    # save persists this migration, making the refund idempotent.
+    for ship, ranks in profile["tuning"].items():
+        if SHIPS[ship]["tier"] != 1:
+            continue
+        limit = tuning_limit(SHIPS[ship])
+        for kind, rank in ranks.items():
+            key = f"{ship}:{kind}"
+            amount = profile["components"].get(key, 0)
+            while rank > limit and amount + rank <= 10000:
+                amount += rank  # Each old rank cost exactly that many parts.
+                rank -= 1
+            # If a part stack is full, retain excess ranks as a deferred refund;
+            # gameplay/UI still cap their effective stats via tuning_ranks().
+            if amount:
+                profile["components"][key] = amount
+            ranks[kind] = rank
     return profile
 
 
@@ -76,7 +107,7 @@ def default_voyage():
                 docked=False, dock_return=[0.0, 400.0])
 
 
-def validate_voyage(state, maximum_armor):
+def validate_voyage(state, maximum_armor, maximum_energy=100):
     if not isinstance(state, dict) or set(state) != set(default_voyage()):
         raise savegame.SaveError("Invalid expedition state.")
     if not isinstance(state["run_id"], str) or not 1 <= len(state["run_id"]) <= 64:
@@ -86,7 +117,7 @@ def validate_voyage(state, maximum_armor):
     for key in ("currency", "spent"):
         if type(state[key]) is not int or not 0 <= state[key] <= 100_000_000:
             raise savegame.SaveError("Invalid expedition credits.")
-    for key, limit in (("armor", maximum_armor), ("energy", 100), ("energy_delay", 5),
+    for key, limit in (("armor", maximum_armor), ("energy", maximum_energy), ("energy_delay", 5),
                        ("boost_left", 1), ("boost_cd", 5), ("clear_banner", 5), ("station_age", 1000000)):
         value = state[key]
         if not savegame.check_value(value, "number") or not 0 <= value <= limit + .001:
@@ -123,7 +154,7 @@ def validate_voyage(state, maximum_armor):
 
 
 def wave_budget(stage):
-    return 24 + stage.number * 5 + stage.chapter * 12
+    return 18 + stage.number * 2 + stage.chapter * 5
 
 
 def wave_size(stage, wave):
@@ -151,7 +182,7 @@ def validate_systems(data, enemy_count):
             or len(set(choices)) != len(choices)
             or any(perks.get(name, 0) >= UPGRADES[name]["limit"] for name in choices)):
         raise savegame.SaveError("Invalid upgrade selection.")
-    for key, maximum in (("lives", 3), ("wave", 2), ("spawned", 500), ("total_spawned", 1500)):
+    for key, maximum in (("lives", 9), ("wave", 2), ("spawned", 500), ("total_spawned", 1500)):
         if type(data[key]) is not int or not 0 <= data[key] <= maximum:
             raise savegame.SaveError("Invalid encounter progress.")
     for key in ("wave_delay", "clear_timer", "boss_summon", "cloak_time", "cloak_clock",
@@ -170,9 +201,11 @@ def validate_systems(data, enemy_count):
     if not isinstance(gems, list) or len(gems) > 500:
         raise savegame.SaveError("Invalid XP drops.")
     for gem in gems:
-        if (not isinstance(gem, dict) or set(gem) != {"pos", "value", "life", "phase"}
+        if (not isinstance(gem, dict) or set(gem) != {"pos", "value", "life", "phase", "rarity"}
                 or not savegame.check_value(gem["pos"], "vector") or type(gem["value"]) is not int
                 or not 1 <= gem["value"] <= 1_000_000 or not savegame.check_value(gem["life"], "number")
                 or not 0 < gem["life"] <= 60 or not savegame.check_value(gem["phase"], "number")):
             raise savegame.SaveError("Invalid XP gem.")
+        if gem["rarity"] not in ("normal", "gold", "purple"):
+            raise savegame.SaveError("Invalid XP rarity.")
     return data

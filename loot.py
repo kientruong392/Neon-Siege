@@ -1,5 +1,6 @@
 """Destructible supply props and readable, temporary combat pickups."""
 import math
+import random
 import pygame
 from effects import draw_neon_halo
 from terrain_art import (float_offset, stream_offset, stable_seed, free_velocity,
@@ -9,9 +10,9 @@ Vec = pygame.Vector2
 WHITE = (231, 248, 255)
 RESPAWN_SECONDS = 90.0
 CRATE_TYPES = {
-    "supply": dict(hp=50, color=(255, 194, 92), drops=1),
-    "power": dict(hp=40, color=(85, 205, 255), drops=1),
-    "armored": dict(hp=80, color=(183, 160, 255), drops=2),
+    "supply": dict(hp=50, color=(166, 183, 205), drops=1),
+    "power": dict(hp=90, color=(85, 178, 255), drops=2),
+    "armored": dict(hp=150, color=(192, 132, 255), drops=3),
 }
 PICKUPS = {
     "heal": dict(name="REPAIR +30 HP", short="HP", color=(96, 242, 160), duration=0, weight=32),
@@ -69,6 +70,22 @@ class SupplyCrate:
         self.pos += direction * min(18, max(1, distance))
 
     def make_sprite(self):
+        if getattr(self,"rift",False):
+            image=pygame.Surface((116,116),pygame.SRCALPHA)
+            center=Vec(58,58)
+            frame=[center+Vec(x,y) for x,y in ((-43,-34),(-29,-46),(29,-46),(43,-34),(43,34),(29,46),(-29,46),(-43,34))]
+            pygame.draw.polygon(image,(13,24,44),frame)
+            pygame.draw.polygon(image,(190,137,255),frame,3)
+            pygame.draw.rect(image,(63,56,103),(23,25,70,66),2,border_radius=7)
+            for sign in (-1,1):
+                x=58+sign*25
+                pygame.draw.line(image,(171,205,255),(x,18),(x,98),5)
+                pygame.draw.line(image,(239,230,255),(x,25),(x,91),2)
+                for y in (36,48,60,72,84):
+                    pygame.draw.line(image,(121,94,175),(x-7,y),(x+7,y),2)
+            pygame.draw.polygon(image,(205,154,255),[center+Vec(0,-16),center+Vec(14,0),center+Vec(0,16),center+Vec(-14,0)],3)
+            pygame.draw.circle(image,(240,228,255),center,5)
+            return image
         size = self.radius * 2 + 12
         image = pygame.Surface((size, size), pygame.SRCALPHA)
         center = Vec(size / 2)
@@ -152,9 +169,14 @@ class Pickup:
 
 class ExperienceGem:
     """XP only becomes player experience when this physical drop is collected."""
-    def __init__(self, position, value):
+    def __init__(self, position, value, rarity=None):
         self.pos = Vec(position)
-        self.value = int(value)
+        if rarity is None:
+            roll = random.random()
+            rarity = "purple" if roll < .02 else "gold" if roll < .22 else "normal"
+            value *= {"normal": 1, "gold": 2, "purple": 10}[rarity]
+        self.rarity = rarity
+        self.value = max(1, int(value))
         self.life = 60.0
         self.phase = (stable_seed(*position, value) % 6283) / 1000
 
@@ -169,8 +191,8 @@ class ExperienceGem:
 
     def draw(self, surface, camera=Vec()):
         point = self.pos - camera
-        color = (176, 135, 255) if self.value >= 100 else (90, 214, 255)
-        size = 7 if self.value >= 100 else 5
+        color = {"normal": (90,214,255), "gold": (255,220,80), "purple": (189,115,255)}[self.rarity]
+        size = {"normal": 5, "gold": 7, "purple": 9}[self.rarity]
         draw_neon_halo(surface, point, color, 18, 105)
         pygame.draw.polygon(surface, (16, 48, 76), [point + Vec(0, -size-3), point + Vec(size+3, 0),
                                                  point + Vec(0, size+3), point - Vec(size+3, 0)])
