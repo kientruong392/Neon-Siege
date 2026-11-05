@@ -117,10 +117,9 @@ class ExpeditionExpansion:
         marks=fraction*ship["blood_levels"]
         missing=max(0,self.max_health-self.health)
         per_mark=max(0,self.weapon_damage())*ship["blood_damage_ratio"]+missing*ship["blood_missing_hp_ratio"]
-        # Each mark unlocks only its share of the ceiling: ten marks can heal
-        # at most half the hull, never the same burst from a partial bank.
-        ceiling=max(0,self.max_health)*ship["blood_heal_cap"]*fraction
-        return min(missing,marks*per_mark,ceiling)
+        # Apply every mark to the current damage and pre-release missing HP.
+        # Only the normal full-health boundary limits the resulting heal.
+        return min(missing,marks*per_mark)
 
     def expansion_snapshot(self):
         data = copy.deepcopy(self.extra)

@@ -6,7 +6,7 @@ from game.persistence import savegame
 from game.systems import progression
 from game.systems.progression import UPGRADES, SHIP_COSTS, PARENTS
 from game.entities.ships import SHIPS, EVOLUTION_LEVELS
-from game.entities.campaign import Enemy, ENEMY_TYPES
+from game.entities.campaign import Enemy, Boss, ENEMY_TYPES
 from game.entities.loot import ExperienceGem, Pickup
 
 V = pygame.Vector2
@@ -27,6 +27,7 @@ class SurvivalSystems:
         self.dash_power = 1.0
         self.dash_direction = V(1, 0)
         self.dash_hits = set()
+        self.dash_energy_refunded = False
         self.xp_gems = []
         self.support_beams = []
         self.shake_timer = 0.0
@@ -60,6 +61,8 @@ class SurvivalSystems:
                 setattr(self, name, state[name].copy() if isinstance(state[name], (dict, list)) else state[name])
         self.dash_direction = V(state["dash_direction"])
         self.dash_hits = {id(enemies[index]) for index in state["dash_hits"]}
+        # Existing save records already identify previously rewarded enemies.
+        self.dash_energy_refunded = bool(self.dash_hits)
         self.xp_gems = []
         for record in state["xp_gems"]:
             gem = ExperienceGem(record["pos"], record["value"], record["rarity"])
@@ -311,6 +314,7 @@ class SurvivalSystems:
         self.dash_cooldown = SHIPS[self.ship_id].get("dash_recovery",5) + self.dash_remaining
         self.dash_hits = set()
         self.charge_time = 0
+        self.dash_energy_refunded = False
         self.audio.weapon(self.ship_id,"dash")
         self.emit_fleet_fx("ring",self.player,self.dash_direction,scale=1.5)
 
@@ -332,11 +336,18 @@ class SurvivalSystems:
             nearest = old + segment * fraction_on_path
             if (target.pos - nearest).length_squared() < (target.radius + self.player_radius + 14) ** 2:
                 self.dash_hits.add(key)
+                enemy_hit = isinstance(target, (Enemy, Boss)) and target.hp > 0
                 self.damage_target(target, self.weapon_damage() * self.dash_power)
-                recovered=max(0,self.energy_capacity()-self.energy)*.20
-                self.energy=min(self.energy_capacity(),self.energy+recovered)
-                if self.energy>=25:self.energy_lock=False
-                if recovered>.01:self.combat_text(self.player,f"+{recovered:.1f} ENERGY",(102,218,255))
+                if enemy_hit and not self.dash_energy_refunded:
+                    self.dash_energy_refunded = True
+                    ship = SHIPS[self.ship_id]
+                    refund = ship["dash_energy_min"] + (ship["dash_energy_max"] - ship["dash_energy_min"]) * fraction
+                    recovered = min(refund, max(0, self.energy_capacity() - self.energy))
+                    self.energy = min(self.energy_capacity(), self.energy + recovered)
+                    if self.energy >= 25:
+                        self.energy_lock = False
+                    if recovered > .01:
+                        self.combat_text(self.player, f"+{recovered:.1f} ENERGY", (102,218,255))
         self.burst(old, (107, 170, 255), 1, .35)
 
     def support_position(self, name, index=0):

@@ -353,7 +353,7 @@
     },
     "reaper": {
       "name": "REAPER",
-      "title": "Release: damage + missing HP healing / cap 5% max HP per mark, 50% total / stored blood grants up to +50% damage",
+      "title": "Release: each blood mark heals 10% current damage + 2% missing HP / no heal cap / stored blood grants up to +50% damage",
       "tier": 2,
       "branch": "melee",
       "color": [
@@ -373,7 +373,7 @@
       "pierce": 0,
       "mode": "fan",
       "range": 760,
-      "description": "Release: damage + missing HP healing / cap 5% max HP per mark, 50% total / stored blood grants up to +50% damage",
+      "description": "Release: each blood mark heals 10% current damage + 2% missing HP / no heal cap / stored blood grants up to +50% damage",
       "parallel": false,
       "blast_radius": 0,
       "missiles": false,
@@ -385,13 +385,12 @@
       "blood_levels": 10,
       "blood_step": 3,
       "blood_hits_per_level": 3,
-      "blood_damage_ratio": 0.3,
-      "blood_missing_hp_ratio": 0.2,
-      "blood_heal_cap": 0.5
+      "blood_damage_ratio": 0.1,
+      "blood_missing_hp_ratio": 0.02
     },
     "aegis": {
       "name": "AEGIS PRIME",
-      "title": "1s full charge / 5s recovery / thrust hits refund 0.5s / dash hits recover 20% missing energy",
+      "title": "1s full charge / 5s recovery / thrust hits refund 0.5s / enemy dash hit restores 10-50 energy by charged range, once per dash",
       "tier": 2,
       "branch": "melee",
       "color": [
@@ -411,7 +410,7 @@
       "pierce": 0,
       "mode": "dash",
       "range": 760,
-      "description": "1s full charge / 5s recovery / thrust hits refund 0.5s / dash hits recover 20% missing energy",
+      "description": "1s full charge / 5s recovery / thrust hits refund 0.5s / enemy dash hit restores 10-50 energy by charged range, once per dash",
       "parallel": false,
       "blast_radius": 0,
       "missiles": false,
@@ -424,7 +423,9 @@
       "charge_rate": 2.0,
       "thrust_range": 118,
       "thrust_delay": 0.42,
-      "dash_recovery": 5.0
+      "dash_recovery": 5.0,
+      "dash_energy_min": 10,
+      "dash_energy_max": 50
     }
   },
   "evolution_levels": {

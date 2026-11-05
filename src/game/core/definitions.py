@@ -15,10 +15,10 @@ ENEMY_ATTACKS = {"burst", "orbit", "sniper", "mine", "leech", "frost", "flame", 
 ITEM_EFFECTS = {"heal", "energy", "damage", "rapid", "speed", "mine", "frost_trap",
                 "tesla_trap", "grenade", "emp"}
 SHIP_OPTIONAL_NUMBERS = (
-    "beam_cooldown", "beam_duration", "beam_width", "blood_damage_ratio", "blood_heal_cap",
+    "beam_cooldown", "beam_duration", "beam_width", "blood_damage_ratio",
     "blood_hits_per_level", "blood_levels", "blood_missing_hp_ratio", "blood_step",
     "burst_count", "burst_interval", "charge_bonus", "charge_max", "charge_rate",
-    "dash_recovery", "fan_charge", "fan_max", "max_shield", "missile_damage", "missile_delay",
+    "dash_recovery", "dash_energy_min", "dash_energy_max", "fan_charge", "fan_max", "max_shield", "missile_damage", "missile_delay",
     "ricochets", "rocket_speed", "shield_recharge", "shock_damage", "shock_radius",
     "shock_targets", "side_bullet_radius", "side_bullet_speed", "stun_duration", "stun_threshold",
     "thrust_delay", "thrust_range")
@@ -124,6 +124,11 @@ def load_ships(root=DEFINITIONS_ROOT):
         for field in SHIP_OPTIONAL_NUMBERS:
             if field in ship:
                 _number(ship[field], f"{location}/{field}")
+        if ship["mode"] == "dash":
+            for field in ("dash_energy_min", "dash_energy_max"):
+                _number(ship.get(field), f"{location}/{field}")
+            _require(ship["dash_energy_max"] >= ship["dash_energy_min"], location,
+                     "dash_energy_max must be >= dash_energy_min")
         for field in ("shots", "pierce", "burst_count", "ricochets", "blood_levels", "blood_step",
                       "blood_hits_per_level", "shock_targets", "stun_threshold"):
             if field in ship:
