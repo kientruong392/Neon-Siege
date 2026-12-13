@@ -29,7 +29,7 @@ def _preview(kind, key):
         if kind == "ships":
             draw_ship(image, (192, 192), key, -math.pi / 2, 2, 1.25)
         else:
-            actor = Boss(key) if kind == "bosses" else Enemy(kind=key, position=(192, 192))
+            actor = (Boss(*key) if isinstance(key,tuple) else Boss(key)) if kind == "bosses" else Enemy(kind=key, position=(192, 192))
             actor.pos = pygame.Vector2(192, 192)
             actor.age = 1.25
             actor.radius *= 2
@@ -58,6 +58,7 @@ def targets(previews=False):
             result[f"images/previews/{group}/{key}.png"] = lambda key=key: _preview("enemies", key)
         for chapter in range(len(CHAPTERS)):
             result[f"images/previews/bosses/chapter_{chapter + 1:02d}.png"] = lambda chapter=chapter: _preview("bosses", chapter)
+            result[f"images/previews/bosses/chapter_{chapter + 1:02d}_midpoint.png"] = lambda chapter=chapter: _preview("bosses", (chapter,1))
     return result
 
 

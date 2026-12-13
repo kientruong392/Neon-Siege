@@ -1,172 +1,3038 @@
 {
   "schema_version": 1,
+  "campaign_version": 2,
+  "levels_per_chapter": 20,
   "chapters": [
     {
-      "name": "ORBITAL FRONTIER",
-      "map": "ORBITAL WRECKAGE",
+      "name": "ORBITAL RUINS",
+      "map": "ORBITAL RUINS",
+      "new_enemy": "drone",
+      "boss": "Sentinel-01",
+      "rule": "Wrecks block movement and shots. Sentry devices and electrical leaks are telegraphed.",
       "color": [
-        63,
-        238,
-        230
-      ],
-      "bg": [
-        8,
-        16,
-        30
-      ],
-      "grid": [
-        22,
-        43,
-        60
-      ],
-      "new_enemy": "gunner",
-      "boss": "AURORA SENTINEL",
-      "rule": "Drifting wreckage blocks ships and projectiles. Fly between the fragments.",
-      "skills": [
-        "fan",
-        "rings",
-        "beam"
-      ]
-    },
-    {
-      "name": "SHATTERED BELT",
-      "map": "ASTEROID FIELD",
-      "color": [
-        255,
-        176,
-        85
-      ],
-      "bg": [
-        22,
-        15,
-        23
-      ],
-      "grid": [
-        48,
-        35,
-        43
-      ],
-      "new_enemy": "charger",
-      "boss": "THE IRON MAW",
-      "rule": "Asteroid clusters create narrow routes. Avoid the marked impact zones.",
-      "skills": [
-        "charge",
-        "mines",
-        "rings"
-      ]
-    },
-    {
-      "name": "VERDANT NEBULA",
-      "map": "ION GARDEN",
-      "color": [
-        96,
-        242,
-        160
-      ],
-      "bg": [
-        7,
-        24,
-        25
-      ],
-      "grid": [
-        21,
-        48,
-        48
-      ],
-      "new_enemy": "splitter",
-      "boss": "BROOD ORACLE",
-      "rule": "Green ion clouds slow your ship. Crystal formations provide cover.",
-      "skills": [
-        "spiral",
-        "cross",
-        "summon"
-      ]
-    },
-    {
-      "name": "CRIMSON FOUNDRY",
-      "map": "STELLAR EMBERS",
-      "color": [
-        255,
-        110,
-        80
-      ],
-      "bg": [
-        26,
-        11,
-        18
-      ],
-      "grid": [
-        56,
-        30,
-        38
-      ],
-      "new_enemy": "bomber",
-      "boss": "HELIOS ENGINE",
-      "rule": "Volcanic debris and plasma clouds drift through space. Cross during the dark phase.",
-      "skills": [
-        "artillery",
-        "beam",
-        "wall"
-      ]
-    },
-    {
-      "name": "SINGULARITY CORE",
-      "map": "RIFT CITADEL",
-      "color": [
-        174,
-        135,
+        101,
+        215,
         255
       ],
       "bg": [
-        15,
-        9,
-        29
+        4,
+        11,
+        25
       ],
       "grid": [
-        39,
-        28,
-        61
+        12,
+        26,
+        31
       ],
-      "new_enemy": "warden",
-      "boss": "NULL SOVEREIGN",
-      "rule": "Rift wells pull your ship inward. Keep distance from their red cores.",
       "skills": [
-        "rift_portals",
-        "black_hole",
-        "time_stop"
+        "absorber_window",
+        "counter_grid",
+        "bastion_salvo",
+        "fortress_satellites",
+        "orbital_reversal"
+      ],
+      "bosses": [
+        {
+          "name": "Orbital Commander",
+          "style": "defensive",
+          "hp": 18500,
+          "skills": [
+            "directional_guard",
+            "tracking_scan",
+            "defense_nodes"
+          ],
+          "xp": 1260,
+          "speed": 115,
+          "radius": 44
+        },
+        {
+          "name": "Sentinel-01",
+          "style": "defensive",
+          "hp": 29000,
+          "skills": [
+            "absorber_window",
+            "counter_grid",
+            "bastion_salvo",
+            "fortress_satellites",
+            "orbital_reversal"
+          ],
+          "xp": 2340,
+          "speed": 115,
+          "radius": 54
+        }
+      ]
+    },
+    {
+      "name": "ASTEROID FRONTIER",
+      "map": "ASTEROID FRONTIER",
+      "new_enemy": "mining",
+      "boss": "Titan Core",
+      "rule": "Destroy moving asteroids; watch minefields and incoming mineral streams.",
+      "color": [
+        255,
+        181,
+        100
+      ],
+      "bg": [
+        13,
+        10,
+        20
+      ],
+      "grid": [
+        31,
+        22,
+        12
+      ],
+      "skills": [
+        "chain_pursuit",
+        "seismic_slam",
+        "ore_saw",
+        "excavation_cross",
+        "meteor_hunt"
+      ],
+      "bosses": [
+        {
+          "name": "Quarry Overseer",
+          "style": "melee",
+          "hp": 21000,
+          "skills": [
+            "drill_charge",
+            "hook_reposition",
+            "crusher_spin"
+          ],
+          "xp": 2100,
+          "speed": 195,
+          "radius": 46
+        },
+        {
+          "name": "Titan Core",
+          "style": "melee",
+          "hp": 34000,
+          "skills": [
+            "chain_pursuit",
+            "seismic_slam",
+            "ore_saw",
+            "excavation_cross",
+            "meteor_hunt"
+          ],
+          "xp": 3900,
+          "speed": 195,
+          "radius": 56
+        }
+      ]
+    },
+    {
+      "name": "NEBULA STORM",
+      "map": "NEBULA STORM",
+      "new_enemy": "wisp",
+      "boss": "Spectral Queen",
+      "rule": "Plasma storms, nebula clouds and EMP interference disrupt exposed pilots.",
+      "color": [
+        105,
+        245,
+        145
+      ],
+      "bg": [
+        3,
+        16,
+        10
+      ],
+      "grid": [
+        13,
+        30,
+        18
+      ],
+      "skills": [
+        "petal_barrage",
+        "nebula_pools",
+        "phase_lances",
+        "storm_maze",
+        "phantom_relay"
+      ],
+      "bosses": [
+        {
+          "name": "Plasma Seraph",
+          "style": "bullet_hell",
+          "hp": 23000,
+          "skills": [
+            "orbiting_orbs",
+            "spiral_garden",
+            "ion_lattice"
+          ],
+          "xp": 2940,
+          "speed": 150,
+          "radius": 48
+        },
+        {
+          "name": "Spectral Queen",
+          "style": "bullet_hell",
+          "hp": 36500,
+          "skills": [
+            "petal_barrage",
+            "nebula_pools",
+            "phase_lances",
+            "storm_maze",
+            "phantom_relay"
+          ],
+          "xp": 5460,
+          "speed": 150,
+          "radius": 58
+        }
+      ]
+    },
+    {
+      "name": "SUPERNOVA",
+      "map": "SUPERNOVA",
+      "new_enemy": "flare",
+      "boss": "Stellar Titan",
+      "rule": "Heat and radiation threaten exposed pilots. Moving blue shelters offer safety.",
+      "color": [
+        255,
+        123,
+        86
+      ],
+      "bg": [
+        24,
+        6,
+        16
+      ],
+      "grid": [
+        31,
+        15,
+        10
+      ],
+      "skills": [
+        "converging_cannons",
+        "sunfall_bomb",
+        "radiation_front",
+        "flare_corridor",
+        "photosphere_collapse"
+      ],
+      "bosses": [
+        {
+          "name": "Corona Warden",
+          "style": "artillery",
+          "hp": 34000,
+          "skills": [
+            "solar_rail",
+            "triangulated_artillery",
+            "thermal_broadside"
+          ],
+          "xp": 3780,
+          "speed": 118,
+          "radius": 50
+        },
+        {
+          "name": "Stellar Titan",
+          "style": "artillery",
+          "hp": 49000,
+          "skills": [
+            "converging_cannons",
+            "sunfall_bomb",
+            "radiation_front",
+            "flare_corridor",
+            "photosphere_collapse"
+          ],
+          "xp": 7020,
+          "speed": 118,
+          "radius": 60
+        }
+      ]
+    },
+    {
+      "name": "EVENT HORIZON",
+      "map": "EVENT HORIZON",
+      "new_enemy": "gravity",
+      "boss": "Void Leviathan",
+      "rule": "Gravity affects ships and projectiles. Paired gates offer escape from distortion.",
+      "color": [
+        192,
+        108,
+        255
+      ],
+      "bg": [
+        5,
+        3,
+        18
+      ],
+      "grid": [
+        23,
+        13,
+        31
+      ],
+      "skills": [
+        "event_horizon",
+        "void_spiral",
+        "dimensional_blade",
+        "chrono_fracture",
+        "reality_collapse"
+      ],
+      "bosses": [
+        {
+          "name": "Rift Architect",
+          "style": "annihilator",
+          "hp": 40000,
+          "skills": [
+            "paired_gates",
+            "gravity_well",
+            "rift_lunge"
+          ],
+          "xp": 4620,
+          "speed": 165,
+          "radius": 52
+        },
+        {
+          "name": "Void Leviathan",
+          "style": "annihilator",
+          "hp": 62000,
+          "skills": [
+            "event_horizon",
+            "void_spiral",
+            "dimensional_blade",
+            "chrono_fracture",
+            "reality_collapse"
+          ],
+          "xp": 8580,
+          "speed": 165,
+          "radius": 62
+        }
       ]
     }
   ],
   "skill_names": {
-    "fan": "TRIDENT SALVO",
-    "rings": "ORBITAL BARRAGE",
-    "beam": "LOCK-ON LANCE",
-    "charge": "RAMMING RUN",
-    "mines": "MINEFIELD",
-    "spiral": "SPIRAL STORM",
-    "cross": "CROSS ANNIHILATION",
-    "summon": "REINFORCEMENTS",
-    "artillery": "SOLAR ARTILLERY",
-    "wall": "PLASMA CURTAIN",
-    "rift_portals": "DIMENSION GATES",
-    "black_hole": "GRAVITY SINGULARITY",
-    "time_stop": "CHRONO LOCK",
-    "rift_collapse": "COLLAPSING REALITY"
+    "directional_guard": "DIRECTIONAL GUARD",
+    "tracking_scan": "TRACKING SCAN",
+    "defense_nodes": "DEFENSE NODES",
+    "absorber_window": "ABSORBER WINDOW",
+    "counter_grid": "COUNTER GRID",
+    "bastion_salvo": "BASTION SALVO",
+    "fortress_satellites": "FORTRESS SATELLITES",
+    "orbital_reversal": "ORBITAL REVERSAL",
+    "drill_charge": "DRILL CHARGE",
+    "hook_reposition": "HOOK REPOSITION",
+    "crusher_spin": "CRUSHER SPIN",
+    "chain_pursuit": "CHAIN PURSUIT",
+    "seismic_slam": "SEISMIC SLAM",
+    "ore_saw": "ORE SAW",
+    "excavation_cross": "EXCAVATION CROSS",
+    "meteor_hunt": "METEOR HUNT",
+    "orbiting_orbs": "ORBITING ORBS",
+    "spiral_garden": "SPIRAL GARDEN",
+    "ion_lattice": "ION LATTICE",
+    "petal_barrage": "PETAL BARRAGE",
+    "nebula_pools": "NEBULA POOLS",
+    "phase_lances": "PHASE LANCES",
+    "storm_maze": "STORM MAZE",
+    "phantom_relay": "PHANTOM RELAY",
+    "solar_rail": "SOLAR RAIL",
+    "triangulated_artillery": "TRIANGULATED ARTILLERY",
+    "thermal_broadside": "THERMAL BROADSIDE",
+    "converging_cannons": "CONVERGING CANNONS",
+    "sunfall_bomb": "SUNFALL BOMB",
+    "radiation_front": "RADIATION FRONT",
+    "flare_corridor": "FLARE CORRIDOR",
+    "photosphere_collapse": "PHOTOSPHERE COLLAPSE",
+    "paired_gates": "PAIRED GATES",
+    "gravity_well": "GRAVITY WELL",
+    "rift_lunge": "RIFT LUNGE",
+    "event_horizon": "EVENT HORIZON",
+    "void_spiral": "VOID SPIRAL",
+    "dimensional_blade": "DIMENSIONAL BLADE",
+    "chrono_fracture": "CHRONO FRACTURE",
+    "reality_collapse": "REALITY COLLAPSE"
   },
   "skill_tips": {
-    "fan": "Strafe between the aimed bursts.",
-    "rings": "Move through gaps in the rings.",
-    "beam": "The beam locks before firing. Dodge sideways.",
-    "charge": "Leave the marked dash lane before impact.",
-    "mines": "Stay outside the blinking circles.",
-    "spiral": "Follow the rotating gaps.",
-    "cross": "Move out of both marked axes.",
-    "summon": "Clear the reinforcements first.",
-    "artillery": "Keep moving away from the target markers.",
-    "wall": "Find the wide opening in the bullet curtain.",
-    "rift_portals": "Gates fire inward. Leave the line between them.",
-    "black_hole": "Leave the gravity circle; only the dark core deals damage.",
-    "time_stop": "Frozen rounds aim at your old position. Move before time resumes.",
-    "rift_collapse": "Two singularities and gates overlap. Boost into the open lane."
-  }
+    "directional_guard": "Flank the shield; it drops after the volley.",
+    "tracking_scan": "A locked laser sweeps slowly. Move to its outside edge.",
+    "defense_nodes": "Three defense beams fire in sequence. Cross the dark lane.",
+    "absorber_window": "The absorption shell lasts briefly. Attack during recovery.",
+    "counter_grid": "Staggered cross beams leave time to change lanes.",
+    "bastion_salvo": "Straight cannon ranks leave an open center.",
+    "fortress_satellites": "Satellite fire leaves a wide rotating gap.",
+    "orbital_reversal": "A shield pulse reverses into a gapped counter-ring.",
+    "drill_charge": "Move sideways off the drill lane; punish recovery.",
+    "hook_reposition": "A grappling feint changes its approach, not your controls.",
+    "crusher_spin": "Leave the spinning blades' short radius.",
+    "chain_pursuit": "Each charge pauses to mark the next direction.",
+    "seismic_slam": "Shockwaves expand with a marked gap.",
+    "ore_saw": "Saw projectiles orbit before moving outward.",
+    "excavation_cross": "Crossing drill lanes fire in sequence.",
+    "meteor_hunt": "Marked impacts follow the charge, leaving a safe center.",
+    "orbiting_orbs": "Slow plasma orbs separate around an open lane.",
+    "spiral_garden": "Weave between the two slowly rotating spirals.",
+    "ion_lattice": "Lightning bands leave a marked opening.",
+    "petal_barrage": "Flower-shaped fans leave a rotating safe wedge.",
+    "nebula_pools": "Plasma pools appear in a crescent.",
+    "phase_lances": "A blink is marked before three plasma lances.",
+    "storm_maze": "Bullet walls preserve a wide corridor.",
+    "phantom_relay": "Two visible specters alternate fire; their center stays open.",
+    "solar_rail": "The rail locks your old position before firing.",
+    "triangulated_artillery": "Offset artillery circles leave escape space.",
+    "thermal_broadside": "Parallel broadside beams fire sequentially.",
+    "converging_cannons": "Angled beams converge on a warned point.",
+    "sunfall_bomb": "A slow bomb explodes in a ring, not its center.",
+    "radiation_front": "A radiation front travels behind a safe gap.",
+    "flare_corridor": "Flares fence a corridor. Leave through the unlit side.",
+    "photosphere_collapse": "Heat expands around a moving blue safe zone.",
+    "paired_gates": "Gates are visible before crossfire starts.",
+    "gravity_well": "A warned well attracts ships and curves bullets.",
+    "rift_lunge": "A gate marks arrival before a second lunge warning.",
+    "event_horizon": "Attraction alternates with repulsion; the lethal core stays small.",
+    "void_spiral": "Curved spirals leave a wide rotating wedge.",
+    "dimensional_blade": "Repositioning precedes a marked short-range sweep.",
+    "chrono_fracture": "Frozen bullets glow before release. Find the wide gap.",
+    "reality_collapse": "Gates, wells and marked impacts alternate, never filling the arena."
+  },
+  "levels": [
+    {
+      "chapter": 0,
+      "number": 1,
+      "title": "Outer Patrol",
+      "kind": "combat",
+      "boss_rank": 0,
+      "pool": [
+        "drone"
+      ],
+      "weights": [
+        3
+      ],
+      "formation": "patrol",
+      "objective": "Clear patrol waves: Patrol Drone.",
+      "waves": 2,
+      "quota": 8,
+      "spawn_interval": 1.0370000000000001,
+      "live_cap": 16,
+      "miniboss_chance": 0.044000000000000004,
+      "elite_chance": 0,
+      "environment": "ambient",
+      "duration": 0
+    },
+    {
+      "chapter": 0,
+      "number": 2,
+      "title": "Broken Relay",
+      "kind": "combat",
+      "boss_rank": 0,
+      "pool": [
+        "drone",
+        "runner"
+      ],
+      "weights": [
+        2,
+        3
+      ],
+      "formation": "pincer",
+      "objective": "Clear pincer waves: Patrol Drone / Runner.",
+      "waves": 2,
+      "quota": 8,
+      "spawn_interval": 1.024,
+      "live_cap": 16,
+      "miniboss_chance": 0.053000000000000005,
+      "elite_chance": 0,
+      "environment": "ambient",
+      "duration": 0
+    },
+    {
+      "chapter": 0,
+      "number": 3,
+      "title": "Sentry Corridor",
+      "kind": "combat",
+      "boss_rank": 0,
+      "pool": [
+        "drone",
+        "gunner"
+      ],
+      "weights": [
+        2,
+        3
+      ],
+      "formation": "battery",
+      "objective": "Clear battery waves: Patrol Drone / Orbital Turret.",
+      "waves": 2,
+      "quota": 9,
+      "spawn_interval": 1.0110000000000001,
+      "live_cap": 16,
+      "miniboss_chance": 0.062,
+      "elite_chance": 0,
+      "environment": "active",
+      "duration": 0
+    },
+    {
+      "chapter": 0,
+      "number": 4,
+      "title": "Shield Convoy",
+      "kind": "combat",
+      "boss_rank": 0,
+      "pool": [
+        "drone",
+        "tank"
+      ],
+      "weights": [
+        2,
+        3
+      ],
+      "formation": "convoy",
+      "objective": "Clear convoy waves: Patrol Drone / Shield Bot.",
+      "waves": 3,
+      "quota": 9,
+      "spawn_interval": 0.998,
+      "live_cap": 16,
+      "miniboss_chance": 0.07100000000000001,
+      "elite_chance": 0,
+      "environment": "ambient",
+      "duration": 0
+    },
+    {
+      "chapter": 0,
+      "number": 5,
+      "title": "Repair Escort",
+      "kind": "combat",
+      "boss_rank": 0,
+      "pool": [
+        "tank",
+        "repair",
+        "drone"
+      ],
+      "weights": [
+        2,
+        2,
+        3
+      ],
+      "formation": "escort",
+      "objective": "Clear escort waves: Shield Bot / Repair Drone / Patrol Drone.",
+      "waves": 3,
+      "quota": 9,
+      "spawn_interval": 0.9850000000000001,
+      "live_cap": 16,
+      "miniboss_chance": 0.08,
+      "elite_chance": 0,
+      "environment": "ambient",
+      "duration": 0
+    },
+    {
+      "chapter": 0,
+      "number": 6,
+      "title": "Elite Interdiction",
+      "kind": "combat",
+      "boss_rank": 0,
+      "pool": [
+        "runner",
+        "gunner",
+        "tank"
+      ],
+      "weights": [
+        2,
+        2,
+        3
+      ],
+      "formation": "pincer",
+      "objective": "Clear pincer waves: Runner / Orbital Turret / Shield Bot.",
+      "waves": 3,
+      "quota": 10,
+      "spawn_interval": 0.9720000000000001,
+      "live_cap": 16,
+      "miniboss_chance": 0.13,
+      "elite_chance": 0.1,
+      "environment": "active",
+      "duration": 0
+    },
+    {
+      "chapter": 0,
+      "number": 7,
+      "title": "Salvage Run",
+      "kind": "bonus",
+      "boss_rank": 0,
+      "pool": [],
+      "weights": [],
+      "formation": "salvage",
+      "objective": "Destroy golden supplies before the 60-second salvage window closes.",
+      "waves": 0,
+      "quota": 0,
+      "spawn_interval": 0.9590000000000001,
+      "live_cap": 16,
+      "miniboss_chance": 0,
+      "elite_chance": 0,
+      "environment": "none",
+      "duration": 60
+    },
+    {
+      "chapter": 0,
+      "number": 8,
+      "title": "Defense Mesh",
+      "kind": "combat",
+      "boss_rank": 0,
+      "pool": [
+        "gunner",
+        "tank",
+        "repair"
+      ],
+      "weights": [
+        2,
+        2,
+        3
+      ],
+      "formation": "battery",
+      "objective": "Clear battery waves: Orbital Turret / Shield Bot / Repair Drone.",
+      "waves": 3,
+      "quota": 10,
+      "spawn_interval": 0.9460000000000001,
+      "live_cap": 16,
+      "miniboss_chance": 0.156,
+      "elite_chance": 0.1,
+      "environment": "ambient",
+      "duration": 0
+    },
+    {
+      "chapter": 0,
+      "number": 9,
+      "title": "Patrol Convergence",
+      "kind": "combat",
+      "boss_rank": 0,
+      "pool": [
+        "drone",
+        "runner",
+        "gunner",
+        "tank",
+        "repair"
+      ],
+      "weights": [
+        2,
+        2,
+        2,
+        2,
+        3
+      ],
+      "formation": "encirclement",
+      "objective": "Clear encirclement waves: Patrol Drone / Runner / Orbital Turret / Shield Bot / Repair Drone.",
+      "waves": 3,
+      "quota": 11,
+      "spawn_interval": 0.933,
+      "live_cap": 16,
+      "miniboss_chance": 0.169,
+      "elite_chance": 0.1,
+      "environment": "active",
+      "duration": 0
+    },
+    {
+      "chapter": 0,
+      "number": 10,
+      "title": "Orbital Commander",
+      "kind": "boss",
+      "boss_rank": 1,
+      "pool": [
+        "drone",
+        "gunner",
+        "repair"
+      ],
+      "weights": [
+        2,
+        2,
+        3
+      ],
+      "formation": "boss",
+      "objective": "Defeat Orbital Commander and its remaining escorts.",
+      "waves": 0,
+      "quota": 0,
+      "spawn_interval": 0.92,
+      "live_cap": 16,
+      "miniboss_chance": 0,
+      "elite_chance": 0,
+      "environment": "ambient",
+      "duration": 0
+    },
+    {
+      "chapter": 0,
+      "number": 11,
+      "title": "Hull Breach",
+      "kind": "combat",
+      "boss_rank": 0,
+      "pool": [
+        "drone",
+        "runner",
+        "repair"
+      ],
+      "weights": [
+        2,
+        2,
+        3
+      ],
+      "formation": "escort",
+      "objective": "Clear escort waves: Patrol Drone / Runner / Repair Drone.",
+      "waves": 3,
+      "quota": 11,
+      "spawn_interval": 0.907,
+      "live_cap": 16,
+      "miniboss_chance": 0.195,
+      "elite_chance": 0.1,
+      "environment": "ambient",
+      "duration": 0
+    },
+    {
+      "chapter": 0,
+      "number": 12,
+      "title": "Twin Batteries",
+      "kind": "combat",
+      "boss_rank": 0,
+      "pool": [
+        "runner",
+        "gunner"
+      ],
+      "weights": [
+        2,
+        3
+      ],
+      "formation": "pincer",
+      "objective": "Clear pincer waves: Runner / Orbital Turret.",
+      "waves": 3,
+      "quota": 12,
+      "spawn_interval": 0.894,
+      "live_cap": 16,
+      "miniboss_chance": 0.20800000000000002,
+      "elite_chance": 0.1,
+      "environment": "active",
+      "duration": 0
+    },
+    {
+      "chapter": 0,
+      "number": 13,
+      "title": "Repair Network",
+      "kind": "combat",
+      "boss_rank": 0,
+      "pool": [
+        "gunner",
+        "tank",
+        "repair"
+      ],
+      "weights": [
+        2,
+        2,
+        3
+      ],
+      "formation": "battery",
+      "objective": "Clear battery waves: Orbital Turret / Shield Bot / Repair Drone.",
+      "waves": 3,
+      "quota": 12,
+      "spawn_interval": 0.881,
+      "live_cap": 16,
+      "miniboss_chance": 0.221,
+      "elite_chance": 0.1,
+      "environment": "ambient",
+      "duration": 0
+    },
+    {
+      "chapter": 0,
+      "number": 14,
+      "title": "Shielded Pincer",
+      "kind": "combat",
+      "boss_rank": 0,
+      "pool": [
+        "drone",
+        "tank",
+        "repair"
+      ],
+      "weights": [
+        2,
+        2,
+        3
+      ],
+      "formation": "convoy",
+      "objective": "Clear convoy waves: Patrol Drone / Shield Bot / Repair Drone.",
+      "waves": 3,
+      "quota": 12,
+      "spawn_interval": 0.8680000000000001,
+      "live_cap": 16,
+      "miniboss_chance": 0.23399999999999999,
+      "elite_chance": 0.1,
+      "environment": "ambient",
+      "duration": 0
+    },
+    {
+      "chapter": 0,
+      "number": 15,
+      "title": "Security Lockdown",
+      "kind": "combat",
+      "boss_rank": 0,
+      "pool": [
+        "runner",
+        "gunner",
+        "tank",
+        "repair"
+      ],
+      "weights": [
+        2,
+        2,
+        2,
+        3
+      ],
+      "formation": "encirclement",
+      "objective": "Clear encirclement waves: Runner / Orbital Turret / Shield Bot / Repair Drone.",
+      "waves": 3,
+      "quota": 13,
+      "spawn_interval": 0.8550000000000001,
+      "live_cap": 16,
+      "miniboss_chance": 0.27,
+      "elite_chance": 0.19,
+      "environment": "active",
+      "duration": 0
+    },
+    {
+      "chapter": 0,
+      "number": 16,
+      "title": "Electrical Gauntlet",
+      "kind": "combat",
+      "boss_rank": 0,
+      "pool": [
+        "drone",
+        "runner",
+        "gunner",
+        "tank",
+        "repair"
+      ],
+      "weights": [
+        2,
+        2,
+        2,
+        2,
+        3
+      ],
+      "formation": "gauntlet",
+      "objective": "Clear the environmental gauntlet: electrical sweeps.",
+      "waves": 4,
+      "quota": 13,
+      "spawn_interval": 0.8420000000000001,
+      "live_cap": 18,
+      "miniboss_chance": 0.28600000000000003,
+      "elite_chance": 0.19,
+      "environment": "gauntlet",
+      "duration": 0
+    },
+    {
+      "chapter": 0,
+      "number": 17,
+      "title": "Golden Orbit",
+      "kind": "bonus",
+      "boss_rank": 0,
+      "pool": [],
+      "weights": [],
+      "formation": "salvage",
+      "objective": "Destroy golden supplies before the 60-second salvage window closes.",
+      "waves": 0,
+      "quota": 0,
+      "spawn_interval": 0.8290000000000001,
+      "live_cap": 16,
+      "miniboss_chance": 0,
+      "elite_chance": 0,
+      "environment": "none",
+      "duration": 60
+    },
+    {
+      "chapter": 0,
+      "number": 18,
+      "title": "Final Interdiction",
+      "kind": "combat",
+      "boss_rank": 0,
+      "pool": [
+        "runner",
+        "tank",
+        "repair"
+      ],
+      "weights": [
+        2,
+        2,
+        3
+      ],
+      "formation": "pincer",
+      "objective": "Clear pincer waves: Runner / Shield Bot / Repair Drone.",
+      "waves": 3,
+      "quota": 14,
+      "spawn_interval": 0.8160000000000001,
+      "live_cap": 16,
+      "miniboss_chance": 0.318,
+      "elite_chance": 0.19,
+      "environment": "surge",
+      "duration": 0
+    },
+    {
+      "chapter": 0,
+      "number": 19,
+      "title": "Bastion Approach",
+      "kind": "combat",
+      "boss_rank": 0,
+      "pool": [
+        "drone",
+        "runner",
+        "gunner",
+        "tank",
+        "repair"
+      ],
+      "weights": [
+        2,
+        2,
+        2,
+        2,
+        3
+      ],
+      "formation": "encirclement",
+      "objective": "Clear encirclement waves: Patrol Drone / Runner / Orbital Turret / Shield Bot / Repair Drone.",
+      "waves": 3,
+      "quota": 14,
+      "spawn_interval": 0.803,
+      "live_cap": 16,
+      "miniboss_chance": 0.334,
+      "elite_chance": 0.19,
+      "environment": "crosswind",
+      "duration": 0
+    },
+    {
+      "chapter": 0,
+      "number": 20,
+      "title": "Sentinel-01",
+      "kind": "boss",
+      "boss_rank": 2,
+      "pool": [
+        "drone",
+        "runner",
+        "gunner",
+        "tank",
+        "repair"
+      ],
+      "weights": [
+        2,
+        2,
+        2,
+        2,
+        3
+      ],
+      "formation": "boss",
+      "objective": "Defeat Sentinel-01 and its remaining escorts.",
+      "waves": 0,
+      "quota": 0,
+      "spawn_interval": 0.79,
+      "live_cap": 16,
+      "miniboss_chance": 0,
+      "elite_chance": 0,
+      "environment": "ambient",
+      "duration": 0
+    },
+    {
+      "chapter": 1,
+      "number": 1,
+      "title": "Mining Perimeter",
+      "kind": "combat",
+      "boss_rank": 0,
+      "pool": [
+        "mining"
+      ],
+      "weights": [
+        3
+      ],
+      "formation": "patrol",
+      "objective": "Clear patrol waves: Mining Drone.",
+      "waves": 2,
+      "quota": 10,
+      "spawn_interval": 0.967,
+      "live_cap": 18,
+      "miniboss_chance": 0.044000000000000004,
+      "elite_chance": 0,
+      "environment": "ambient",
+      "duration": 0
+    },
+    {
+      "chapter": 1,
+      "number": 2,
+      "title": "Drill Lanes",
+      "kind": "combat",
+      "boss_rank": 0,
+      "pool": [
+        "mining",
+        "crawler"
+      ],
+      "weights": [
+        2,
+        3
+      ],
+      "formation": "pincer",
+      "objective": "Clear pincer waves: Mining Drone / Rock Crawler.",
+      "waves": 2,
+      "quota": 10,
+      "spawn_interval": 0.954,
+      "live_cap": 18,
+      "miniboss_chance": 0.053000000000000005,
+      "elite_chance": 0,
+      "environment": "ambient",
+      "duration": 0
+    },
+    {
+      "chapter": 1,
+      "number": 3,
+      "title": "Crawler Belt",
+      "kind": "combat",
+      "boss_rank": 0,
+      "pool": [
+        "mining",
+        "bomber"
+      ],
+      "weights": [
+        2,
+        3
+      ],
+      "formation": "battery",
+      "objective": "Clear battery waves: Mining Drone / Bomber Bot.",
+      "waves": 2,
+      "quota": 11,
+      "spawn_interval": 0.941,
+      "live_cap": 18,
+      "miniboss_chance": 0.062,
+      "elite_chance": 0,
+      "environment": "active",
+      "duration": 0
+    },
+    {
+      "chapter": 1,
+      "number": 4,
+      "title": "Mine Conveyor",
+      "kind": "combat",
+      "boss_rank": 0,
+      "pool": [
+        "mining",
+        "miner"
+      ],
+      "weights": [
+        2,
+        3
+      ],
+      "formation": "convoy",
+      "objective": "Clear convoy waves: Mining Drone / Armored Miner.",
+      "waves": 3,
+      "quota": 11,
+      "spawn_interval": 0.9279999999999999,
+      "live_cap": 18,
+      "miniboss_chance": 0.07100000000000001,
+      "elite_chance": 0,
+      "environment": "ambient",
+      "duration": 0
+    },
+    {
+      "chapter": 1,
+      "number": 5,
+      "title": "Armored Convoy",
+      "kind": "combat",
+      "boss_rank": 0,
+      "pool": [
+        "miner",
+        "golem",
+        "mining"
+      ],
+      "weights": [
+        2,
+        2,
+        3
+      ],
+      "formation": "escort",
+      "objective": "Clear escort waves: Armored Miner / Crystal Golem / Mining Drone.",
+      "waves": 3,
+      "quota": 11,
+      "spawn_interval": 0.915,
+      "live_cap": 18,
+      "miniboss_chance": 0.08,
+      "elite_chance": 0,
+      "environment": "ambient",
+      "duration": 0
+    },
+    {
+      "chapter": 1,
+      "number": 6,
+      "title": "Elite Excavation",
+      "kind": "combat",
+      "boss_rank": 0,
+      "pool": [
+        "crawler",
+        "bomber",
+        "miner"
+      ],
+      "weights": [
+        2,
+        2,
+        3
+      ],
+      "formation": "pincer",
+      "objective": "Clear pincer waves: Rock Crawler / Bomber Bot / Armored Miner.",
+      "waves": 3,
+      "quota": 12,
+      "spawn_interval": 0.902,
+      "live_cap": 18,
+      "miniboss_chance": 0.13,
+      "elite_chance": 0.1,
+      "environment": "active",
+      "duration": 0
+    },
+    {
+      "chapter": 1,
+      "number": 7,
+      "title": "Gold Rush",
+      "kind": "bonus",
+      "boss_rank": 0,
+      "pool": [],
+      "weights": [],
+      "formation": "salvage",
+      "objective": "Destroy golden supplies before the 60-second salvage window closes.",
+      "waves": 0,
+      "quota": 0,
+      "spawn_interval": 0.889,
+      "live_cap": 18,
+      "miniboss_chance": 0,
+      "elite_chance": 0,
+      "environment": "none",
+      "duration": 60
+    },
+    {
+      "chapter": 1,
+      "number": 8,
+      "title": "Crystal Crossfire",
+      "kind": "combat",
+      "boss_rank": 0,
+      "pool": [
+        "bomber",
+        "miner",
+        "golem"
+      ],
+      "weights": [
+        2,
+        2,
+        3
+      ],
+      "formation": "battery",
+      "objective": "Clear battery waves: Bomber Bot / Armored Miner / Crystal Golem.",
+      "waves": 3,
+      "quota": 12,
+      "spawn_interval": 0.876,
+      "live_cap": 18,
+      "miniboss_chance": 0.156,
+      "elite_chance": 0.1,
+      "environment": "ambient",
+      "duration": 0
+    },
+    {
+      "chapter": 1,
+      "number": 9,
+      "title": "Industrial Pincer",
+      "kind": "combat",
+      "boss_rank": 0,
+      "pool": [
+        "mining",
+        "crawler",
+        "bomber",
+        "miner",
+        "golem"
+      ],
+      "weights": [
+        2,
+        2,
+        2,
+        2,
+        3
+      ],
+      "formation": "encirclement",
+      "objective": "Clear encirclement waves: Mining Drone / Rock Crawler / Bomber Bot / Armored Miner / Crystal Golem.",
+      "waves": 3,
+      "quota": 13,
+      "spawn_interval": 0.863,
+      "live_cap": 18,
+      "miniboss_chance": 0.169,
+      "elite_chance": 0.1,
+      "environment": "active",
+      "duration": 0
+    },
+    {
+      "chapter": 1,
+      "number": 10,
+      "title": "Quarry Overseer",
+      "kind": "boss",
+      "boss_rank": 1,
+      "pool": [
+        "mining",
+        "bomber",
+        "golem"
+      ],
+      "weights": [
+        2,
+        2,
+        3
+      ],
+      "formation": "boss",
+      "objective": "Defeat Quarry Overseer and its remaining escorts.",
+      "waves": 0,
+      "quota": 0,
+      "spawn_interval": 0.85,
+      "live_cap": 18,
+      "miniboss_chance": 0,
+      "elite_chance": 0,
+      "environment": "ambient",
+      "duration": 0
+    },
+    {
+      "chapter": 1,
+      "number": 11,
+      "title": "Shattered Vein",
+      "kind": "combat",
+      "boss_rank": 0,
+      "pool": [
+        "mining",
+        "crawler",
+        "golem"
+      ],
+      "weights": [
+        2,
+        2,
+        3
+      ],
+      "formation": "escort",
+      "objective": "Clear escort waves: Mining Drone / Rock Crawler / Crystal Golem.",
+      "waves": 3,
+      "quota": 13,
+      "spawn_interval": 0.837,
+      "live_cap": 18,
+      "miniboss_chance": 0.195,
+      "elite_chance": 0.1,
+      "environment": "ambient",
+      "duration": 0
+    },
+    {
+      "chapter": 1,
+      "number": 12,
+      "title": "Boring Formation",
+      "kind": "combat",
+      "boss_rank": 0,
+      "pool": [
+        "crawler",
+        "bomber"
+      ],
+      "weights": [
+        2,
+        3
+      ],
+      "formation": "pincer",
+      "objective": "Clear pincer waves: Rock Crawler / Bomber Bot.",
+      "waves": 3,
+      "quota": 14,
+      "spawn_interval": 0.824,
+      "live_cap": 18,
+      "miniboss_chance": 0.20800000000000002,
+      "elite_chance": 0.1,
+      "environment": "active",
+      "duration": 0
+    },
+    {
+      "chapter": 1,
+      "number": 13,
+      "title": "Miner Screen",
+      "kind": "combat",
+      "boss_rank": 0,
+      "pool": [
+        "bomber",
+        "miner",
+        "golem"
+      ],
+      "weights": [
+        2,
+        2,
+        3
+      ],
+      "formation": "battery",
+      "objective": "Clear battery waves: Bomber Bot / Armored Miner / Crystal Golem.",
+      "waves": 3,
+      "quota": 14,
+      "spawn_interval": 0.8109999999999999,
+      "live_cap": 18,
+      "miniboss_chance": 0.221,
+      "elite_chance": 0.1,
+      "environment": "ambient",
+      "duration": 0
+    },
+    {
+      "chapter": 1,
+      "number": 14,
+      "title": "Golem Escort",
+      "kind": "combat",
+      "boss_rank": 0,
+      "pool": [
+        "mining",
+        "miner",
+        "golem"
+      ],
+      "weights": [
+        2,
+        2,
+        3
+      ],
+      "formation": "convoy",
+      "objective": "Clear convoy waves: Mining Drone / Armored Miner / Crystal Golem.",
+      "waves": 3,
+      "quota": 14,
+      "spawn_interval": 0.798,
+      "live_cap": 18,
+      "miniboss_chance": 0.23399999999999999,
+      "elite_chance": 0.1,
+      "environment": "ambient",
+      "duration": 0
+    },
+    {
+      "chapter": 1,
+      "number": 15,
+      "title": "Deep Quarry",
+      "kind": "combat",
+      "boss_rank": 0,
+      "pool": [
+        "crawler",
+        "bomber",
+        "miner",
+        "golem"
+      ],
+      "weights": [
+        2,
+        2,
+        2,
+        3
+      ],
+      "formation": "encirclement",
+      "objective": "Clear encirclement waves: Rock Crawler / Bomber Bot / Armored Miner / Crystal Golem.",
+      "waves": 3,
+      "quota": 15,
+      "spawn_interval": 0.785,
+      "live_cap": 18,
+      "miniboss_chance": 0.27,
+      "elite_chance": 0.19,
+      "environment": "active",
+      "duration": 0
+    },
+    {
+      "chapter": 1,
+      "number": 16,
+      "title": "Debris Gauntlet",
+      "kind": "combat",
+      "boss_rank": 0,
+      "pool": [
+        "mining",
+        "crawler",
+        "bomber",
+        "miner",
+        "golem"
+      ],
+      "weights": [
+        2,
+        2,
+        2,
+        2,
+        3
+      ],
+      "formation": "gauntlet",
+      "objective": "Clear the environmental gauntlet: debris streams.",
+      "waves": 4,
+      "quota": 15,
+      "spawn_interval": 0.772,
+      "live_cap": 18,
+      "miniboss_chance": 0.28600000000000003,
+      "elite_chance": 0.19,
+      "environment": "gauntlet",
+      "duration": 0
+    },
+    {
+      "chapter": 1,
+      "number": 17,
+      "title": "Rich Seam",
+      "kind": "bonus",
+      "boss_rank": 0,
+      "pool": [],
+      "weights": [],
+      "formation": "salvage",
+      "objective": "Destroy golden supplies before the 60-second salvage window closes.",
+      "waves": 0,
+      "quota": 0,
+      "spawn_interval": 0.759,
+      "live_cap": 18,
+      "miniboss_chance": 0,
+      "elite_chance": 0,
+      "environment": "none",
+      "duration": 60
+    },
+    {
+      "chapter": 1,
+      "number": 18,
+      "title": "Collapse Corridor",
+      "kind": "combat",
+      "boss_rank": 0,
+      "pool": [
+        "crawler",
+        "miner",
+        "golem"
+      ],
+      "weights": [
+        2,
+        2,
+        3
+      ],
+      "formation": "pincer",
+      "objective": "Clear pincer waves: Rock Crawler / Armored Miner / Crystal Golem.",
+      "waves": 3,
+      "quota": 16,
+      "spawn_interval": 0.746,
+      "live_cap": 18,
+      "miniboss_chance": 0.318,
+      "elite_chance": 0.19,
+      "environment": "surge",
+      "duration": 0
+    },
+    {
+      "chapter": 1,
+      "number": 19,
+      "title": "Core Approach",
+      "kind": "combat",
+      "boss_rank": 0,
+      "pool": [
+        "mining",
+        "crawler",
+        "bomber",
+        "miner",
+        "golem"
+      ],
+      "weights": [
+        2,
+        2,
+        2,
+        2,
+        3
+      ],
+      "formation": "encirclement",
+      "objective": "Clear encirclement waves: Mining Drone / Rock Crawler / Bomber Bot / Armored Miner / Crystal Golem.",
+      "waves": 3,
+      "quota": 16,
+      "spawn_interval": 0.733,
+      "live_cap": 18,
+      "miniboss_chance": 0.334,
+      "elite_chance": 0.19,
+      "environment": "crosswind",
+      "duration": 0
+    },
+    {
+      "chapter": 1,
+      "number": 20,
+      "title": "Titan Core",
+      "kind": "boss",
+      "boss_rank": 2,
+      "pool": [
+        "mining",
+        "crawler",
+        "bomber",
+        "miner",
+        "golem"
+      ],
+      "weights": [
+        2,
+        2,
+        2,
+        2,
+        3
+      ],
+      "formation": "boss",
+      "objective": "Defeat Titan Core and its remaining escorts.",
+      "waves": 0,
+      "quota": 0,
+      "spawn_interval": 0.72,
+      "live_cap": 18,
+      "miniboss_chance": 0,
+      "elite_chance": 0,
+      "environment": "ambient",
+      "duration": 0
+    },
+    {
+      "chapter": 2,
+      "number": 1,
+      "title": "Wisp Drift",
+      "kind": "combat",
+      "boss_rank": 0,
+      "pool": [
+        "wisp"
+      ],
+      "weights": [
+        3
+      ],
+      "formation": "patrol",
+      "objective": "Clear patrol waves: Plasma Wisp.",
+      "waves": 2,
+      "quota": 12,
+      "spawn_interval": 0.897,
+      "live_cap": 20,
+      "miniboss_chance": 0.044000000000000004,
+      "elite_chance": 0,
+      "environment": "ambient",
+      "duration": 0
+    },
+    {
+      "chapter": 2,
+      "number": 2,
+      "title": "Electric Current",
+      "kind": "combat",
+      "boss_rank": 0,
+      "pool": [
+        "wisp",
+        "eel"
+      ],
+      "weights": [
+        2,
+        3
+      ],
+      "formation": "pincer",
+      "objective": "Clear pincer waves: Plasma Wisp / Electric Eel.",
+      "waves": 2,
+      "quota": 12,
+      "spawn_interval": 0.884,
+      "live_cap": 20,
+      "miniboss_chance": 0.053000000000000005,
+      "elite_chance": 0,
+      "environment": "ambient",
+      "duration": 0
+    },
+    {
+      "chapter": 2,
+      "number": 3,
+      "title": "Spectral Trace",
+      "kind": "combat",
+      "boss_rank": 0,
+      "pool": [
+        "wisp",
+        "hunter"
+      ],
+      "weights": [
+        2,
+        3
+      ],
+      "formation": "battery",
+      "objective": "Clear battery waves: Plasma Wisp / Spectral Hunter.",
+      "waves": 2,
+      "quota": 13,
+      "spawn_interval": 0.871,
+      "live_cap": 20,
+      "miniboss_chance": 0.062,
+      "elite_chance": 0,
+      "environment": "active",
+      "duration": 0
+    },
+    {
+      "chapter": 2,
+      "number": 4,
+      "title": "Energy Hunger",
+      "kind": "combat",
+      "boss_rank": 0,
+      "pool": [
+        "wisp",
+        "leech"
+      ],
+      "weights": [
+        2,
+        3
+      ],
+      "formation": "convoy",
+      "objective": "Clear convoy waves: Plasma Wisp / Energy Leech.",
+      "waves": 3,
+      "quota": 13,
+      "spawn_interval": 0.858,
+      "live_cap": 20,
+      "miniboss_chance": 0.07100000000000001,
+      "elite_chance": 0,
+      "environment": "ambient",
+      "duration": 0
+    },
+    {
+      "chapter": 2,
+      "number": 5,
+      "title": "Splinter Cloud",
+      "kind": "combat",
+      "boss_rank": 0,
+      "pool": [
+        "leech",
+        "splitter",
+        "wisp"
+      ],
+      "weights": [
+        2,
+        2,
+        3
+      ],
+      "formation": "escort",
+      "objective": "Clear escort waves: Energy Leech / Nebula Splitter / Plasma Wisp.",
+      "waves": 3,
+      "quota": 13,
+      "spawn_interval": 0.845,
+      "live_cap": 20,
+      "miniboss_chance": 0.08,
+      "elite_chance": 0,
+      "environment": "ambient",
+      "duration": 0
+    },
+    {
+      "chapter": 2,
+      "number": 6,
+      "title": "Elite Resonance",
+      "kind": "combat",
+      "boss_rank": 0,
+      "pool": [
+        "eel",
+        "hunter",
+        "leech"
+      ],
+      "weights": [
+        2,
+        2,
+        3
+      ],
+      "formation": "pincer",
+      "objective": "Clear pincer waves: Electric Eel / Spectral Hunter / Energy Leech.",
+      "waves": 3,
+      "quota": 14,
+      "spawn_interval": 0.8320000000000001,
+      "live_cap": 20,
+      "miniboss_chance": 0.13,
+      "elite_chance": 0.1,
+      "environment": "active",
+      "duration": 0
+    },
+    {
+      "chapter": 2,
+      "number": 7,
+      "title": "Aurora Salvage",
+      "kind": "bonus",
+      "boss_rank": 0,
+      "pool": [],
+      "weights": [],
+      "formation": "salvage",
+      "objective": "Destroy golden supplies before the 60-second salvage window closes.",
+      "waves": 0,
+      "quota": 0,
+      "spawn_interval": 0.8190000000000001,
+      "live_cap": 20,
+      "miniboss_chance": 0,
+      "elite_chance": 0,
+      "environment": "none",
+      "duration": 60
+    },
+    {
+      "chapter": 2,
+      "number": 8,
+      "title": "Storm Lattice",
+      "kind": "combat",
+      "boss_rank": 0,
+      "pool": [
+        "hunter",
+        "leech",
+        "splitter"
+      ],
+      "weights": [
+        2,
+        2,
+        3
+      ],
+      "formation": "battery",
+      "objective": "Clear battery waves: Spectral Hunter / Energy Leech / Nebula Splitter.",
+      "waves": 3,
+      "quota": 14,
+      "spawn_interval": 0.806,
+      "live_cap": 20,
+      "miniboss_chance": 0.156,
+      "elite_chance": 0.1,
+      "environment": "ambient",
+      "duration": 0
+    },
+    {
+      "chapter": 2,
+      "number": 9,
+      "title": "Spectral Convergence",
+      "kind": "combat",
+      "boss_rank": 0,
+      "pool": [
+        "wisp",
+        "eel",
+        "hunter",
+        "leech",
+        "splitter"
+      ],
+      "weights": [
+        2,
+        2,
+        2,
+        2,
+        3
+      ],
+      "formation": "encirclement",
+      "objective": "Clear encirclement waves: Plasma Wisp / Electric Eel / Spectral Hunter / Energy Leech / Nebula Splitter.",
+      "waves": 3,
+      "quota": 15,
+      "spawn_interval": 0.793,
+      "live_cap": 20,
+      "miniboss_chance": 0.169,
+      "elite_chance": 0.1,
+      "environment": "active",
+      "duration": 0
+    },
+    {
+      "chapter": 2,
+      "number": 10,
+      "title": "Plasma Seraph",
+      "kind": "boss",
+      "boss_rank": 1,
+      "pool": [
+        "wisp",
+        "hunter",
+        "splitter"
+      ],
+      "weights": [
+        2,
+        2,
+        3
+      ],
+      "formation": "boss",
+      "objective": "Defeat Plasma Seraph and its remaining escorts.",
+      "waves": 0,
+      "quota": 0,
+      "spawn_interval": 0.78,
+      "live_cap": 20,
+      "miniboss_chance": 0,
+      "elite_chance": 0,
+      "environment": "ambient",
+      "duration": 0
+    },
+    {
+      "chapter": 2,
+      "number": 11,
+      "title": "Echo Shoal",
+      "kind": "combat",
+      "boss_rank": 0,
+      "pool": [
+        "wisp",
+        "eel",
+        "splitter"
+      ],
+      "weights": [
+        2,
+        2,
+        3
+      ],
+      "formation": "escort",
+      "objective": "Clear escort waves: Plasma Wisp / Electric Eel / Nebula Splitter.",
+      "waves": 3,
+      "quota": 15,
+      "spawn_interval": 0.767,
+      "live_cap": 20,
+      "miniboss_chance": 0.195,
+      "elite_chance": 0.1,
+      "environment": "ambient",
+      "duration": 0
+    },
+    {
+      "chapter": 2,
+      "number": 12,
+      "title": "Leech Spiral",
+      "kind": "combat",
+      "boss_rank": 0,
+      "pool": [
+        "eel",
+        "hunter"
+      ],
+      "weights": [
+        2,
+        3
+      ],
+      "formation": "pincer",
+      "objective": "Clear pincer waves: Electric Eel / Spectral Hunter.",
+      "waves": 3,
+      "quota": 16,
+      "spawn_interval": 0.754,
+      "live_cap": 20,
+      "miniboss_chance": 0.20800000000000002,
+      "elite_chance": 0.1,
+      "environment": "active",
+      "duration": 0
+    },
+    {
+      "chapter": 2,
+      "number": 13,
+      "title": "Fractal Flight",
+      "kind": "combat",
+      "boss_rank": 0,
+      "pool": [
+        "hunter",
+        "leech",
+        "splitter"
+      ],
+      "weights": [
+        2,
+        2,
+        3
+      ],
+      "formation": "battery",
+      "objective": "Clear battery waves: Spectral Hunter / Energy Leech / Nebula Splitter.",
+      "waves": 3,
+      "quota": 16,
+      "spawn_interval": 0.7410000000000001,
+      "live_cap": 20,
+      "miniboss_chance": 0.221,
+      "elite_chance": 0.1,
+      "environment": "ambient",
+      "duration": 0
+    },
+    {
+      "chapter": 2,
+      "number": 14,
+      "title": "Wisp Screen",
+      "kind": "combat",
+      "boss_rank": 0,
+      "pool": [
+        "wisp",
+        "leech",
+        "splitter"
+      ],
+      "weights": [
+        2,
+        2,
+        3
+      ],
+      "formation": "convoy",
+      "objective": "Clear convoy waves: Plasma Wisp / Energy Leech / Nebula Splitter.",
+      "waves": 3,
+      "quota": 16,
+      "spawn_interval": 0.728,
+      "live_cap": 20,
+      "miniboss_chance": 0.23399999999999999,
+      "elite_chance": 0.1,
+      "environment": "ambient",
+      "duration": 0
+    },
+    {
+      "chapter": 2,
+      "number": 15,
+      "title": "Storm Surge",
+      "kind": "combat",
+      "boss_rank": 0,
+      "pool": [
+        "eel",
+        "hunter",
+        "leech",
+        "splitter"
+      ],
+      "weights": [
+        2,
+        2,
+        2,
+        3
+      ],
+      "formation": "encirclement",
+      "objective": "Clear encirclement waves: Electric Eel / Spectral Hunter / Energy Leech / Nebula Splitter.",
+      "waves": 3,
+      "quota": 17,
+      "spawn_interval": 0.7150000000000001,
+      "live_cap": 20,
+      "miniboss_chance": 0.27,
+      "elite_chance": 0.19,
+      "environment": "active",
+      "duration": 0
+    },
+    {
+      "chapter": 2,
+      "number": 16,
+      "title": "Plasma Gauntlet",
+      "kind": "combat",
+      "boss_rank": 0,
+      "pool": [
+        "wisp",
+        "eel",
+        "hunter",
+        "leech",
+        "splitter"
+      ],
+      "weights": [
+        2,
+        2,
+        2,
+        2,
+        3
+      ],
+      "formation": "gauntlet",
+      "objective": "Clear the environmental gauntlet: plasma storms.",
+      "waves": 4,
+      "quota": 17,
+      "spawn_interval": 0.7020000000000001,
+      "live_cap": 18,
+      "miniboss_chance": 0.28600000000000003,
+      "elite_chance": 0.19,
+      "environment": "gauntlet",
+      "duration": 0
+    },
+    {
+      "chapter": 2,
+      "number": 17,
+      "title": "Nebula Treasure",
+      "kind": "bonus",
+      "boss_rank": 0,
+      "pool": [],
+      "weights": [],
+      "formation": "salvage",
+      "objective": "Destroy golden supplies before the 60-second salvage window closes.",
+      "waves": 0,
+      "quota": 0,
+      "spawn_interval": 0.6890000000000001,
+      "live_cap": 20,
+      "miniboss_chance": 0,
+      "elite_chance": 0,
+      "environment": "none",
+      "duration": 60
+    },
+    {
+      "chapter": 2,
+      "number": 18,
+      "title": "Ion Labyrinth",
+      "kind": "combat",
+      "boss_rank": 0,
+      "pool": [
+        "eel",
+        "leech",
+        "splitter"
+      ],
+      "weights": [
+        2,
+        2,
+        3
+      ],
+      "formation": "pincer",
+      "objective": "Clear pincer waves: Electric Eel / Energy Leech / Nebula Splitter.",
+      "waves": 3,
+      "quota": 18,
+      "spawn_interval": 0.676,
+      "live_cap": 20,
+      "miniboss_chance": 0.318,
+      "elite_chance": 0.19,
+      "environment": "surge",
+      "duration": 0
+    },
+    {
+      "chapter": 2,
+      "number": 19,
+      "title": "Queen's Wake",
+      "kind": "combat",
+      "boss_rank": 0,
+      "pool": [
+        "wisp",
+        "eel",
+        "hunter",
+        "leech",
+        "splitter"
+      ],
+      "weights": [
+        2,
+        2,
+        2,
+        2,
+        3
+      ],
+      "formation": "encirclement",
+      "objective": "Clear encirclement waves: Plasma Wisp / Electric Eel / Spectral Hunter / Energy Leech / Nebula Splitter.",
+      "waves": 3,
+      "quota": 18,
+      "spawn_interval": 0.663,
+      "live_cap": 20,
+      "miniboss_chance": 0.334,
+      "elite_chance": 0.19,
+      "environment": "crosswind",
+      "duration": 0
+    },
+    {
+      "chapter": 2,
+      "number": 20,
+      "title": "Spectral Queen",
+      "kind": "boss",
+      "boss_rank": 2,
+      "pool": [
+        "wisp",
+        "eel",
+        "hunter",
+        "leech",
+        "splitter"
+      ],
+      "weights": [
+        2,
+        2,
+        2,
+        2,
+        3
+      ],
+      "formation": "boss",
+      "objective": "Defeat Spectral Queen and its remaining escorts.",
+      "waves": 0,
+      "quota": 0,
+      "spawn_interval": 0.65,
+      "live_cap": 20,
+      "miniboss_chance": 0,
+      "elite_chance": 0,
+      "environment": "ambient",
+      "duration": 0
+    },
+    {
+      "chapter": 3,
+      "number": 1,
+      "title": "Flare Perimeter",
+      "kind": "combat",
+      "boss_rank": 0,
+      "pool": [
+        "flare"
+      ],
+      "weights": [
+        3
+      ],
+      "formation": "patrol",
+      "objective": "Clear patrol waves: Flare Drone.",
+      "waves": 2,
+      "quota": 14,
+      "spawn_interval": 0.8270000000000001,
+      "live_cap": 22,
+      "miniboss_chance": 0.044000000000000004,
+      "elite_chance": 0,
+      "environment": "ambient",
+      "duration": 0
+    },
+    {
+      "chapter": 3,
+      "number": 2,
+      "title": "Molten Wake",
+      "kind": "combat",
+      "boss_rank": 0,
+      "pool": [
+        "flare",
+        "magma"
+      ],
+      "weights": [
+        2,
+        3
+      ],
+      "formation": "pincer",
+      "objective": "Clear pincer waves: Flare Drone / Magma Core.",
+      "waves": 2,
+      "quota": 14,
+      "spawn_interval": 0.8140000000000001,
+      "live_cap": 22,
+      "miniboss_chance": 0.053000000000000005,
+      "elite_chance": 0,
+      "environment": "ambient",
+      "duration": 0
+    },
+    {
+      "chapter": 3,
+      "number": 3,
+      "title": "Radiant Crossing",
+      "kind": "combat",
+      "boss_rank": 0,
+      "pool": [
+        "flare",
+        "phantom"
+      ],
+      "weights": [
+        2,
+        3
+      ],
+      "formation": "battery",
+      "objective": "Clear battery waves: Flare Drone / Radiation Phantom.",
+      "waves": 2,
+      "quota": 15,
+      "spawn_interval": 0.801,
+      "live_cap": 22,
+      "miniboss_chance": 0.062,
+      "elite_chance": 0,
+      "environment": "active",
+      "duration": 0
+    },
+    {
+      "chapter": 3,
+      "number": 4,
+      "title": "Solar Charge",
+      "kind": "combat",
+      "boss_rank": 0,
+      "pool": [
+        "flare",
+        "charger"
+      ],
+      "weights": [
+        2,
+        3
+      ],
+      "formation": "convoy",
+      "objective": "Clear convoy waves: Flare Drone / Solar Charger.",
+      "waves": 3,
+      "quota": 15,
+      "spawn_interval": 0.788,
+      "live_cap": 22,
+      "miniboss_chance": 0.07100000000000001,
+      "elite_chance": 0,
+      "environment": "ambient",
+      "duration": 0
+    },
+    {
+      "chapter": 3,
+      "number": 5,
+      "title": "Corona Guard",
+      "kind": "combat",
+      "boss_rank": 0,
+      "pool": [
+        "charger",
+        "corona",
+        "flare"
+      ],
+      "weights": [
+        2,
+        2,
+        3
+      ],
+      "formation": "escort",
+      "objective": "Clear escort waves: Solar Charger / Corona Sentinel / Flare Drone.",
+      "waves": 3,
+      "quota": 15,
+      "spawn_interval": 0.7750000000000001,
+      "live_cap": 22,
+      "miniboss_chance": 0.08,
+      "elite_chance": 0,
+      "environment": "ambient",
+      "duration": 0
+    },
+    {
+      "chapter": 3,
+      "number": 6,
+      "title": "Elite Ignition",
+      "kind": "combat",
+      "boss_rank": 0,
+      "pool": [
+        "magma",
+        "phantom",
+        "charger"
+      ],
+      "weights": [
+        2,
+        2,
+        3
+      ],
+      "formation": "pincer",
+      "objective": "Clear pincer waves: Magma Core / Radiation Phantom / Solar Charger.",
+      "waves": 3,
+      "quota": 16,
+      "spawn_interval": 0.7620000000000001,
+      "live_cap": 22,
+      "miniboss_chance": 0.13,
+      "elite_chance": 0.1,
+      "environment": "active",
+      "duration": 0
+    },
+    {
+      "chapter": 3,
+      "number": 7,
+      "title": "Stellar Salvage",
+      "kind": "bonus",
+      "boss_rank": 0,
+      "pool": [],
+      "weights": [],
+      "formation": "salvage",
+      "objective": "Destroy golden supplies before the 60-second salvage window closes.",
+      "waves": 0,
+      "quota": 0,
+      "spawn_interval": 0.7490000000000001,
+      "live_cap": 22,
+      "miniboss_chance": 0,
+      "elite_chance": 0,
+      "environment": "none",
+      "duration": 60
+    },
+    {
+      "chapter": 3,
+      "number": 8,
+      "title": "Heat Convergence",
+      "kind": "combat",
+      "boss_rank": 0,
+      "pool": [
+        "phantom",
+        "charger",
+        "corona"
+      ],
+      "weights": [
+        2,
+        2,
+        3
+      ],
+      "formation": "battery",
+      "objective": "Clear battery waves: Radiation Phantom / Solar Charger / Corona Sentinel.",
+      "waves": 3,
+      "quota": 16,
+      "spawn_interval": 0.7360000000000001,
+      "live_cap": 22,
+      "miniboss_chance": 0.156,
+      "elite_chance": 0.1,
+      "environment": "ambient",
+      "duration": 0
+    },
+    {
+      "chapter": 3,
+      "number": 9,
+      "title": "Radiant Pincer",
+      "kind": "combat",
+      "boss_rank": 0,
+      "pool": [
+        "flare",
+        "magma",
+        "phantom",
+        "charger",
+        "corona"
+      ],
+      "weights": [
+        2,
+        2,
+        2,
+        2,
+        3
+      ],
+      "formation": "encirclement",
+      "objective": "Clear encirclement waves: Flare Drone / Magma Core / Radiation Phantom / Solar Charger / Corona Sentinel.",
+      "waves": 3,
+      "quota": 17,
+      "spawn_interval": 0.7230000000000001,
+      "live_cap": 22,
+      "miniboss_chance": 0.169,
+      "elite_chance": 0.1,
+      "environment": "active",
+      "duration": 0
+    },
+    {
+      "chapter": 3,
+      "number": 10,
+      "title": "Corona Warden",
+      "kind": "boss",
+      "boss_rank": 1,
+      "pool": [
+        "flare",
+        "phantom",
+        "corona"
+      ],
+      "weights": [
+        2,
+        2,
+        3
+      ],
+      "formation": "boss",
+      "objective": "Defeat Corona Warden and its remaining escorts.",
+      "waves": 0,
+      "quota": 0,
+      "spawn_interval": 0.7100000000000001,
+      "live_cap": 22,
+      "miniboss_chance": 0,
+      "elite_chance": 0,
+      "environment": "ambient",
+      "duration": 0
+    },
+    {
+      "chapter": 3,
+      "number": 11,
+      "title": "Afterglow",
+      "kind": "combat",
+      "boss_rank": 0,
+      "pool": [
+        "flare",
+        "magma",
+        "corona"
+      ],
+      "weights": [
+        2,
+        2,
+        3
+      ],
+      "formation": "escort",
+      "objective": "Clear escort waves: Flare Drone / Magma Core / Corona Sentinel.",
+      "waves": 3,
+      "quota": 17,
+      "spawn_interval": 0.6970000000000001,
+      "live_cap": 22,
+      "miniboss_chance": 0.195,
+      "elite_chance": 0.1,
+      "environment": "ambient",
+      "duration": 0
+    },
+    {
+      "chapter": 3,
+      "number": 12,
+      "title": "Blazing Escorts",
+      "kind": "combat",
+      "boss_rank": 0,
+      "pool": [
+        "magma",
+        "phantom"
+      ],
+      "weights": [
+        2,
+        3
+      ],
+      "formation": "pincer",
+      "objective": "Clear pincer waves: Magma Core / Radiation Phantom.",
+      "waves": 3,
+      "quota": 18,
+      "spawn_interval": 0.684,
+      "live_cap": 22,
+      "miniboss_chance": 0.20800000000000002,
+      "elite_chance": 0.1,
+      "environment": "active",
+      "duration": 0
+    },
+    {
+      "chapter": 3,
+      "number": 13,
+      "title": "Radiation Screen",
+      "kind": "combat",
+      "boss_rank": 0,
+      "pool": [
+        "phantom",
+        "charger",
+        "corona"
+      ],
+      "weights": [
+        2,
+        2,
+        3
+      ],
+      "formation": "battery",
+      "objective": "Clear battery waves: Radiation Phantom / Solar Charger / Corona Sentinel.",
+      "waves": 3,
+      "quota": 18,
+      "spawn_interval": 0.671,
+      "live_cap": 22,
+      "miniboss_chance": 0.221,
+      "elite_chance": 0.1,
+      "environment": "ambient",
+      "duration": 0
+    },
+    {
+      "chapter": 3,
+      "number": 14,
+      "title": "Sentinel Battery",
+      "kind": "combat",
+      "boss_rank": 0,
+      "pool": [
+        "flare",
+        "charger",
+        "corona"
+      ],
+      "weights": [
+        2,
+        2,
+        3
+      ],
+      "formation": "convoy",
+      "objective": "Clear convoy waves: Flare Drone / Solar Charger / Corona Sentinel.",
+      "waves": 3,
+      "quota": 18,
+      "spawn_interval": 0.6580000000000001,
+      "live_cap": 22,
+      "miniboss_chance": 0.23399999999999999,
+      "elite_chance": 0.1,
+      "environment": "ambient",
+      "duration": 0
+    },
+    {
+      "chapter": 3,
+      "number": 15,
+      "title": "Critical Mass",
+      "kind": "combat",
+      "boss_rank": 0,
+      "pool": [
+        "magma",
+        "phantom",
+        "charger",
+        "corona"
+      ],
+      "weights": [
+        2,
+        2,
+        2,
+        3
+      ],
+      "formation": "encirclement",
+      "objective": "Clear encirclement waves: Magma Core / Radiation Phantom / Solar Charger / Corona Sentinel.",
+      "waves": 3,
+      "quota": 19,
+      "spawn_interval": 0.6450000000000001,
+      "live_cap": 22,
+      "miniboss_chance": 0.27,
+      "elite_chance": 0.19,
+      "environment": "active",
+      "duration": 0
+    },
+    {
+      "chapter": 3,
+      "number": 16,
+      "title": "Flare Gauntlet",
+      "kind": "combat",
+      "boss_rank": 0,
+      "pool": [
+        "flare",
+        "magma",
+        "phantom",
+        "charger",
+        "corona"
+      ],
+      "weights": [
+        2,
+        2,
+        2,
+        2,
+        3
+      ],
+      "formation": "gauntlet",
+      "objective": "Clear the environmental gauntlet: moving heat shelters.",
+      "waves": 4,
+      "quota": 19,
+      "spawn_interval": 0.6320000000000001,
+      "live_cap": 18,
+      "miniboss_chance": 0.28600000000000003,
+      "elite_chance": 0.19,
+      "environment": "gauntlet",
+      "duration": 0
+    },
+    {
+      "chapter": 3,
+      "number": 17,
+      "title": "Golden Ash",
+      "kind": "bonus",
+      "boss_rank": 0,
+      "pool": [],
+      "weights": [],
+      "formation": "salvage",
+      "objective": "Destroy golden supplies before the 60-second salvage window closes.",
+      "waves": 0,
+      "quota": 0,
+      "spawn_interval": 0.6190000000000001,
+      "live_cap": 22,
+      "miniboss_chance": 0,
+      "elite_chance": 0,
+      "environment": "none",
+      "duration": 60
+    },
+    {
+      "chapter": 3,
+      "number": 18,
+      "title": "Shockwave Crossing",
+      "kind": "combat",
+      "boss_rank": 0,
+      "pool": [
+        "magma",
+        "charger",
+        "corona"
+      ],
+      "weights": [
+        2,
+        2,
+        3
+      ],
+      "formation": "pincer",
+      "objective": "Clear pincer waves: Magma Core / Solar Charger / Corona Sentinel.",
+      "waves": 3,
+      "quota": 20,
+      "spawn_interval": 0.6060000000000001,
+      "live_cap": 22,
+      "miniboss_chance": 0.318,
+      "elite_chance": 0.19,
+      "environment": "surge",
+      "duration": 0
+    },
+    {
+      "chapter": 3,
+      "number": 19,
+      "title": "Stellar Approach",
+      "kind": "combat",
+      "boss_rank": 0,
+      "pool": [
+        "flare",
+        "magma",
+        "phantom",
+        "charger",
+        "corona"
+      ],
+      "weights": [
+        2,
+        2,
+        2,
+        2,
+        3
+      ],
+      "formation": "encirclement",
+      "objective": "Clear encirclement waves: Flare Drone / Magma Core / Radiation Phantom / Solar Charger / Corona Sentinel.",
+      "waves": 3,
+      "quota": 20,
+      "spawn_interval": 0.5930000000000001,
+      "live_cap": 22,
+      "miniboss_chance": 0.334,
+      "elite_chance": 0.19,
+      "environment": "crosswind",
+      "duration": 0
+    },
+    {
+      "chapter": 3,
+      "number": 20,
+      "title": "Stellar Titan",
+      "kind": "boss",
+      "boss_rank": 2,
+      "pool": [
+        "flare",
+        "magma",
+        "phantom",
+        "charger",
+        "corona"
+      ],
+      "weights": [
+        2,
+        2,
+        2,
+        2,
+        3
+      ],
+      "formation": "boss",
+      "objective": "Defeat Stellar Titan and its remaining escorts.",
+      "waves": 0,
+      "quota": 0,
+      "spawn_interval": 0.5800000000000001,
+      "live_cap": 22,
+      "miniboss_chance": 0,
+      "elite_chance": 0,
+      "environment": "ambient",
+      "duration": 0
+    },
+    {
+      "chapter": 4,
+      "number": 1,
+      "title": "Gravity Threshold",
+      "kind": "combat",
+      "boss_rank": 0,
+      "pool": [
+        "gravity"
+      ],
+      "weights": [
+        3
+      ],
+      "formation": "patrol",
+      "objective": "Clear patrol waves: Gravity Drone.",
+      "waves": 2,
+      "quota": 16,
+      "spawn_interval": 0.757,
+      "live_cap": 24,
+      "miniboss_chance": 0.044000000000000004,
+      "elite_chance": 0,
+      "environment": "ambient",
+      "duration": 0
+    },
+    {
+      "chapter": 4,
+      "number": 2,
+      "title": "Void Hunt",
+      "kind": "combat",
+      "boss_rank": 0,
+      "pool": [
+        "gravity",
+        "stalker"
+      ],
+      "weights": [
+        2,
+        3
+      ],
+      "formation": "pincer",
+      "objective": "Clear pincer waves: Gravity Drone / Void Stalker.",
+      "waves": 2,
+      "quota": 16,
+      "spawn_interval": 0.744,
+      "live_cap": 24,
+      "miniboss_chance": 0.053000000000000005,
+      "elite_chance": 0,
+      "environment": "ambient",
+      "duration": 0
+    },
+    {
+      "chapter": 4,
+      "number": 3,
+      "title": "Rift Passage",
+      "kind": "combat",
+      "boss_rank": 0,
+      "pool": [
+        "gravity",
+        "jumper"
+      ],
+      "weights": [
+        2,
+        3
+      ],
+      "formation": "battery",
+      "objective": "Clear battery waves: Gravity Drone / Rift Jumper.",
+      "waves": 2,
+      "quota": 17,
+      "spawn_interval": 0.731,
+      "live_cap": 24,
+      "miniboss_chance": 0.062,
+      "elite_chance": 0,
+      "environment": "active",
+      "duration": 0
+    },
+    {
+      "chapter": 4,
+      "number": 4,
+      "title": "Singularity Field",
+      "kind": "combat",
+      "boss_rank": 0,
+      "pool": [
+        "gravity",
+        "singularity"
+      ],
+      "weights": [
+        2,
+        3
+      ],
+      "formation": "convoy",
+      "objective": "Clear convoy waves: Gravity Drone / Singularity Orb.",
+      "waves": 3,
+      "quota": 17,
+      "spawn_interval": 0.718,
+      "live_cap": 24,
+      "miniboss_chance": 0.07100000000000001,
+      "elite_chance": 0,
+      "environment": "ambient",
+      "duration": 0
+    },
+    {
+      "chapter": 4,
+      "number": 5,
+      "title": "Dark Matter",
+      "kind": "combat",
+      "boss_rank": 0,
+      "pool": [
+        "singularity",
+        "guardian",
+        "gravity"
+      ],
+      "weights": [
+        2,
+        2,
+        3
+      ],
+      "formation": "escort",
+      "objective": "Clear escort waves: Singularity Orb / Dark Matter Guardian / Gravity Drone.",
+      "waves": 3,
+      "quota": 17,
+      "spawn_interval": 0.7050000000000001,
+      "live_cap": 24,
+      "miniboss_chance": 0.08,
+      "elite_chance": 0,
+      "environment": "ambient",
+      "duration": 0
+    },
+    {
+      "chapter": 4,
+      "number": 6,
+      "title": "Elite Distortion",
+      "kind": "combat",
+      "boss_rank": 0,
+      "pool": [
+        "stalker",
+        "jumper",
+        "singularity"
+      ],
+      "weights": [
+        2,
+        2,
+        3
+      ],
+      "formation": "pincer",
+      "objective": "Clear pincer waves: Void Stalker / Rift Jumper / Singularity Orb.",
+      "waves": 3,
+      "quota": 18,
+      "spawn_interval": 0.6920000000000001,
+      "live_cap": 24,
+      "miniboss_chance": 0.13,
+      "elite_chance": 0.1,
+      "environment": "active",
+      "duration": 0
+    },
+    {
+      "chapter": 4,
+      "number": 7,
+      "title": "Lost Treasure",
+      "kind": "bonus",
+      "boss_rank": 0,
+      "pool": [],
+      "weights": [],
+      "formation": "salvage",
+      "objective": "Destroy golden supplies before the 60-second salvage window closes.",
+      "waves": 0,
+      "quota": 0,
+      "spawn_interval": 0.679,
+      "live_cap": 24,
+      "miniboss_chance": 0,
+      "elite_chance": 0,
+      "environment": "none",
+      "duration": 60
+    },
+    {
+      "chapter": 4,
+      "number": 8,
+      "title": "Gate Crossfire",
+      "kind": "combat",
+      "boss_rank": 0,
+      "pool": [
+        "jumper",
+        "singularity",
+        "guardian"
+      ],
+      "weights": [
+        2,
+        2,
+        3
+      ],
+      "formation": "battery",
+      "objective": "Clear battery waves: Rift Jumper / Singularity Orb / Dark Matter Guardian.",
+      "waves": 3,
+      "quota": 18,
+      "spawn_interval": 0.666,
+      "live_cap": 24,
+      "miniboss_chance": 0.156,
+      "elite_chance": 0.1,
+      "environment": "ambient",
+      "duration": 0
+    },
+    {
+      "chapter": 4,
+      "number": 9,
+      "title": "Void Convergence",
+      "kind": "combat",
+      "boss_rank": 0,
+      "pool": [
+        "gravity",
+        "stalker",
+        "jumper",
+        "singularity",
+        "guardian"
+      ],
+      "weights": [
+        2,
+        2,
+        2,
+        2,
+        3
+      ],
+      "formation": "encirclement",
+      "objective": "Clear encirclement waves: Gravity Drone / Void Stalker / Rift Jumper / Singularity Orb / Dark Matter Guardian.",
+      "waves": 3,
+      "quota": 19,
+      "spawn_interval": 0.653,
+      "live_cap": 24,
+      "miniboss_chance": 0.169,
+      "elite_chance": 0.1,
+      "environment": "active",
+      "duration": 0
+    },
+    {
+      "chapter": 4,
+      "number": 10,
+      "title": "Rift Architect",
+      "kind": "boss",
+      "boss_rank": 1,
+      "pool": [
+        "gravity",
+        "jumper",
+        "guardian"
+      ],
+      "weights": [
+        2,
+        2,
+        3
+      ],
+      "formation": "boss",
+      "objective": "Defeat Rift Architect and its remaining escorts.",
+      "waves": 0,
+      "quota": 0,
+      "spawn_interval": 0.64,
+      "live_cap": 24,
+      "miniboss_chance": 0,
+      "elite_chance": 0,
+      "environment": "ambient",
+      "duration": 0
+    },
+    {
+      "chapter": 4,
+      "number": 11,
+      "title": "Event Wake",
+      "kind": "combat",
+      "boss_rank": 0,
+      "pool": [
+        "gravity",
+        "stalker",
+        "guardian"
+      ],
+      "weights": [
+        2,
+        2,
+        3
+      ],
+      "formation": "escort",
+      "objective": "Clear escort waves: Gravity Drone / Void Stalker / Dark Matter Guardian.",
+      "waves": 3,
+      "quota": 19,
+      "spawn_interval": 0.627,
+      "live_cap": 24,
+      "miniboss_chance": 0.195,
+      "elite_chance": 0.1,
+      "environment": "ambient",
+      "duration": 0
+    },
+    {
+      "chapter": 4,
+      "number": 12,
+      "title": "Stalker Pincer",
+      "kind": "combat",
+      "boss_rank": 0,
+      "pool": [
+        "stalker",
+        "jumper"
+      ],
+      "weights": [
+        2,
+        3
+      ],
+      "formation": "pincer",
+      "objective": "Clear pincer waves: Void Stalker / Rift Jumper.",
+      "waves": 3,
+      "quota": 20,
+      "spawn_interval": 0.614,
+      "live_cap": 24,
+      "miniboss_chance": 0.20800000000000002,
+      "elite_chance": 0.1,
+      "environment": "active",
+      "duration": 0
+    },
+    {
+      "chapter": 4,
+      "number": 13,
+      "title": "Warp Screen",
+      "kind": "combat",
+      "boss_rank": 0,
+      "pool": [
+        "jumper",
+        "singularity",
+        "guardian"
+      ],
+      "weights": [
+        2,
+        2,
+        3
+      ],
+      "formation": "battery",
+      "objective": "Clear battery waves: Rift Jumper / Singularity Orb / Dark Matter Guardian.",
+      "waves": 3,
+      "quota": 20,
+      "spawn_interval": 0.601,
+      "live_cap": 24,
+      "miniboss_chance": 0.221,
+      "elite_chance": 0.1,
+      "environment": "ambient",
+      "duration": 0
+    },
+    {
+      "chapter": 4,
+      "number": 14,
+      "title": "Guardian Array",
+      "kind": "combat",
+      "boss_rank": 0,
+      "pool": [
+        "gravity",
+        "singularity",
+        "guardian"
+      ],
+      "weights": [
+        2,
+        2,
+        3
+      ],
+      "formation": "convoy",
+      "objective": "Clear convoy waves: Gravity Drone / Singularity Orb / Dark Matter Guardian.",
+      "waves": 3,
+      "quota": 20,
+      "spawn_interval": 0.5880000000000001,
+      "live_cap": 24,
+      "miniboss_chance": 0.23399999999999999,
+      "elite_chance": 0.1,
+      "environment": "ambient",
+      "duration": 0
+    },
+    {
+      "chapter": 4,
+      "number": 15,
+      "title": "Temporal Siege",
+      "kind": "combat",
+      "boss_rank": 0,
+      "pool": [
+        "stalker",
+        "jumper",
+        "singularity",
+        "guardian"
+      ],
+      "weights": [
+        2,
+        2,
+        2,
+        3
+      ],
+      "formation": "encirclement",
+      "objective": "Clear encirclement waves: Void Stalker / Rift Jumper / Singularity Orb / Dark Matter Guardian.",
+      "waves": 3,
+      "quota": 21,
+      "spawn_interval": 0.5750000000000001,
+      "live_cap": 24,
+      "miniboss_chance": 0.27,
+      "elite_chance": 0.19,
+      "environment": "active",
+      "duration": 0
+    },
+    {
+      "chapter": 4,
+      "number": 16,
+      "title": "Horizon Gauntlet",
+      "kind": "combat",
+      "boss_rank": 0,
+      "pool": [
+        "gravity",
+        "stalker",
+        "jumper",
+        "singularity",
+        "guardian"
+      ],
+      "weights": [
+        2,
+        2,
+        2,
+        2,
+        3
+      ],
+      "formation": "gauntlet",
+      "objective": "Clear the environmental gauntlet: alternating gravity.",
+      "waves": 4,
+      "quota": 21,
+      "spawn_interval": 0.562,
+      "live_cap": 18,
+      "miniboss_chance": 0.28600000000000003,
+      "elite_chance": 0.19,
+      "environment": "gauntlet",
+      "duration": 0
+    },
+    {
+      "chapter": 4,
+      "number": 17,
+      "title": "Timeless Vault",
+      "kind": "bonus",
+      "boss_rank": 0,
+      "pool": [],
+      "weights": [],
+      "formation": "salvage",
+      "objective": "Destroy golden supplies before the 60-second salvage window closes.",
+      "waves": 0,
+      "quota": 0,
+      "spawn_interval": 0.549,
+      "live_cap": 24,
+      "miniboss_chance": 0,
+      "elite_chance": 0,
+      "environment": "none",
+      "duration": 60
+    },
+    {
+      "chapter": 4,
+      "number": 18,
+      "title": "Fracture Maze",
+      "kind": "combat",
+      "boss_rank": 0,
+      "pool": [
+        "stalker",
+        "singularity",
+        "guardian"
+      ],
+      "weights": [
+        2,
+        2,
+        3
+      ],
+      "formation": "pincer",
+      "objective": "Clear pincer waves: Void Stalker / Singularity Orb / Dark Matter Guardian.",
+      "waves": 3,
+      "quota": 22,
+      "spawn_interval": 0.536,
+      "live_cap": 24,
+      "miniboss_chance": 0.318,
+      "elite_chance": 0.19,
+      "environment": "surge",
+      "duration": 0
+    },
+    {
+      "chapter": 4,
+      "number": 19,
+      "title": "Leviathan Approach",
+      "kind": "combat",
+      "boss_rank": 0,
+      "pool": [
+        "gravity",
+        "stalker",
+        "jumper",
+        "singularity",
+        "guardian"
+      ],
+      "weights": [
+        2,
+        2,
+        2,
+        2,
+        3
+      ],
+      "formation": "encirclement",
+      "objective": "Clear encirclement waves: Gravity Drone / Void Stalker / Rift Jumper / Singularity Orb / Dark Matter Guardian.",
+      "waves": 3,
+      "quota": 22,
+      "spawn_interval": 0.523,
+      "live_cap": 24,
+      "miniboss_chance": 0.334,
+      "elite_chance": 0.19,
+      "environment": "crosswind",
+      "duration": 0
+    },
+    {
+      "chapter": 4,
+      "number": 20,
+      "title": "Void Leviathan",
+      "kind": "boss",
+      "boss_rank": 2,
+      "pool": [
+        "gravity",
+        "stalker",
+        "jumper",
+        "singularity",
+        "guardian"
+      ],
+      "weights": [
+        2,
+        2,
+        2,
+        2,
+        3
+      ],
+      "formation": "boss",
+      "objective": "Defeat Void Leviathan and its remaining escorts.",
+      "waves": 0,
+      "quota": 0,
+      "spawn_interval": 0.51,
+      "live_cap": 24,
+      "miniboss_chance": 0,
+      "elite_chance": 0,
+      "environment": "ambient",
+      "duration": 0
+    }
+  ]
 }

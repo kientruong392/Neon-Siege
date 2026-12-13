@@ -1,0 +1,45 @@
+{
+  "include": [
+    "src",
+    "tools",
+    "tests",
+    "game.py",
+    "build.py"
+  ],
+  "exclude": [
+    "**/__pycache__",
+    "builds",
+    "deployment",
+    ".venv",
+    "venv"
+  ],
+  "extraPaths": [
+    "src"
+  ],
+  "executionEnvironments": [
+    {
+      "root": "src",
+      "extraPaths": [
+        "src"
+      ]
+    },
+    {
+      "root": "tests",
+      "extraPaths": [
+        "src",
+        "."
+      ]
+    },
+    {
+      "root": "tools",
+      "extraPaths": [
+        "src",
+        "."
+      ]
+    }
+  ],
+  "pythonVersion": "3.12",
+  "typeCheckingMode": "off",
+  "reportMissingImports": "error",
+  "reportMissingModuleSource": "none"
+}

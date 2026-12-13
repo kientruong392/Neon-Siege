@@ -26,6 +26,9 @@ TIPS = (
     "A cleared sector is not a checkpoint. Stations save your progress.",
     "Unlock a hull with its matching frame, weapon array and power core.",
     "Destroy supply crates for recovery buffs. Normal enemies do not drop medkits.",
+    "Golden salvage appears at sector 7 and 17. You have 60 seconds to collect credits.",
+    "Midpoint bosses have three skills. Chapter finals gain two more below half hull.",
+    "Mini bosses are rare signals, not fixed sector encounters. Their chance rises deeper in.",
 )
 
 
@@ -153,14 +156,16 @@ class LoadingScreen:
                               [(x + sign * 35 * scale, top), (x, top), (x, top + 17 * scale)], 1)
         label("N E O N   S I E G E", 14, self.color, (cx, top + 8 * scale))
         label("H Y P E R S P A C E   T R A N S I T", 11, MUTED, (cx, cy - 157 * scale))
-        title, _, sector = self.title.partition(" / ")
+        title, sep, sector = self.title.partition(": ")
+        if not sep:
+            title, _, sector = self.title.partition(" / ")
         heading_size = 58
         while heading_size > 24 and _font(round(heading_size * scale)).size(title)[0] > right - left:
             heading_size -= 2
         # A dark offset, not a solid panel, separates the destination from space.
         label(title, heading_size, (3, 11, 24), (cx + 2 * scale, cy - 58 * scale + 3 * scale))
         label(title, heading_size, WHITE, (cx, cy - 58 * scale))
-        label(" / ".join(part for part in (self.subtitle, sector) if part), 13,
+        label(": ".join(part for part in (self.subtitle, sector) if part), 13,
               self.color, (cx, cy - 5 * scale))
         bar = pygame.Rect(round(left), round(cy + 75 * scale), round(right - left), max(8, round(12 * scale)))
         pygame.draw.rect(surface, (9, 24, 40), bar, border_radius=bar.height // 2)

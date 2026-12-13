@@ -22,11 +22,8 @@ class RetreatSequence:
         self.departure = game.capture_retreat_frame()
         self.ship_id = game.ship_id
         self.color = SHIPS[self.ship_id]["color"]
-        self.direction = V(game.move_heading)
-        if not self.direction.length_squared():
-            self.direction = V(1, 0)
-        self.direction.normalize_ip()
-        self.side = self.direction.rotate(90)
+        self.direction = V(1, 0)
+        self.side = V(0, 1)
         self.origin_zoom = game.zoom
         self.arrival = RestWorld(game.stage, game.world_seed + 7919)
         self.canvas_size = None
@@ -72,12 +69,19 @@ class RetreatSequence:
         t = self.time
         surface.fill((3, 7, 20))
         warp = smooth((t - 1.2) / 1.8) * (1 - smooth((t - 6.7) / .8))
-        # Keep the actual departure scene visible and frozen while engines spool.
+        shake = V(math.sin(t * 73) + math.cos(t * 119) * 0.6,
+                  math.cos(t * 89) - math.sin(t * 67) * 0.6) * (5.0 * warp)
+        # Keep the actual departure scene visible and frozen while engines spool,
+        # with directional motion-blur smears as warp engages.
         if t < 3.0:
             map_alpha = round(255 * (1 - smooth((t - 1.8) / 1.2)))
-            self.frozen.set_alpha(map_alpha)
             displacement = self.direction * (max(0, t - 1.25) ** 3 * 240)
-            surface.blit(self.frozen, -displacement)
+            if warp > 0.04:
+                for ghost in (3, 2, 1):
+                    self.frozen.set_alpha(max(12, round(map_alpha * (0.28 / ghost))))
+                    surface.blit(self.frozen, -displacement - self.direction * (ghost * 22 * warp) + shake)
+            self.frozen.set_alpha(map_alpha)
+            surface.blit(self.frozen, -displacement + shake)
         if t < 1.4:
             pulse = round(20 + min(1, t / 1.4) * min(width, height) * .8)
             pygame.draw.circle(surface, (75, 156, 186), center, pulse, 2)
@@ -85,14 +89,23 @@ class RetreatSequence:
         # Top-down hyperspace streaks stream opposite the ship's heading.
         for phase, lateral, luminosity, speed in self.stars:
             distance = ((phase - t * (.025 + warp * .65) * speed) % 1 - .5) * width * 1.8
-            p = center + self.direction * distance + self.side * lateral * height * .72
-            length = 2 + warp * (45 + 160 * luminosity)
+            p = center + shake + self.direction * distance + self.side * lateral * height * .72
+            length = 2 + warp * (55 + 190 * luminosity)
             brightness = round(65 + 160 * luminosity)
             color = (round(brightness * .35), round(brightness * .75), brightness)
             if t > 1.5 and t < 7.5:
                 pygame.draw.line(surface, color, p, p + self.direction * length, 1 + int(luminosity > .8))
         if warp > .01:
-            vanishing = center + self.direction * width * .36
+            # Soft translucent horizontal motion-blur ribbons for high-speed warp feel.
+            blur_layer = pygame.Surface((width, height), pygame.SRCALPHA)
+            for idx in range(12):
+                by = round(((idx * 97 + t * 23) % 100) / 100.0 * height)
+                bh = 4 + (idx % 4) * 3
+                bx = round(((idx * 0.29 - t * (1.6 + (idx % 3) * 0.4)) % 1.4 - 0.2) * width)
+                bw = round((140 + (idx % 5) * 65) * warp)
+                pygame.draw.rect(blur_layer, (85, 200, 255, round(26 * warp)), (bx, by, max(8, bw), bh))
+            surface.blit(blur_layer, (round(shake.x), round(shake.y)))
+            vanishing = center + shake + self.direction * width * .36
             for index in range(5):
                 progress = (t * .65 + index / 5) % 1
                 radius = max(1, round((.1 + progress ** 2) * width))
@@ -102,7 +115,7 @@ class RetreatSequence:
                 pygame.draw.ellipse(surface, color, rect, 2)
         heading = self.direction
         scale = self.origin_zoom * (1 - .28 * warp)
-        position = center + self.direction * (smooth((t - .6) / 1.4) * min(width, height) * .12)
+        position = center + shake * 0.75 + self.direction * (smooth((t - .6) / 1.4) * min(width, height) * .12)
         if t >= 7.15:
             reveal = smooth((t - 7.15) / .55)
             self.harbor.set_alpha(round(255 * reveal))
@@ -121,6 +134,15 @@ class RetreatSequence:
         length = (22 + 155 * warp) * scale
         if t >= 9.1:
             length = 13 * scale
+        # Motion-blur afterimages trailing behind the hull at high warp speed.
+        if warp > 0.08:
+            ghost_size = max(96, round(150 * scale))
+            ghost_surf = pygame.Surface((ghost_size, ghost_size), pygame.SRCALPHA)
+            draw_ship(ghost_surf, (ghost_size / 2, ghost_size / 2), self.ship_id, angle, scale, t, True)
+            for step in (4, 3, 2, 1):
+                ghost_surf.set_alpha(round((72 / step) * warp))
+                trail_pos = position - heading * (step * 15 * warp * scale)
+                surface.blit(ghost_surf, ghost_surf.get_rect(center=trail_pos))
         draw_exhaust(surface, position, heading, (90, 215, 255),
                      rear=20 * scale, lateral=8 * scale, length=length, width=max(2, 4 * scale))
         draw_ship(surface, position, self.ship_id, angle, scale, t, True)

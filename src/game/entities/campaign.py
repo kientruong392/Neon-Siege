@@ -37,40 +37,33 @@ class LevelSpec:
     spawn_interval: float
     layout: int
     boss: bool
+    kind: str = "combat"
+    boss_rank: int = 0
+    formation: str = "patrol"
+    objective: str = ""
+    waves: int = 3
+    quota: int = 10
+    live_cap: int = 20
+    miniboss_chance: float = .1
+    elite_chance: float = .1
+    environment: str = "ambient"
+    duration: float = 0
+
+    @property
+    def bonus(self):
+        return self.kind == "bonus"
 
 
 def make_levels():
-    levels = []
-    unlocked = ["drone", "runner", "tank", "gunner"]
-    for chapter in range(5):
-        if chapter:
-            unlocked.append(CHAPTERS[chapter]["new_enemy"])
-        unlocked.extend(CHAPTER_ENEMIES[chapter])
-        for number in range(1, 11):
-            if chapter == 0:
-                pool = tuple(kind for kind, unlock in (("drone", 1), ("runner", 2),
-                                                       ("tank", 4), ("gunner", 6)) if number >= unlock)
-            else:
-                if number == 10:
-                    pool = tuple(unlocked)
-                else:
-                    # Alternate patrol and siege formations, rotating old units
-                    # while the chapter's new specialist remains in the roster.
-                    count = 3 + (number % 2 == 0)
-                    selected = {unlocked[(number - 1 + offset) % len(unlocked)] for offset in range(count)}
-                    selected.add(CHAPTERS[chapter]["new_enemy"])
-                    pool = tuple(kind for kind in unlocked if kind in selected)
-            if number >= 2:
-                pool = tuple(dict.fromkeys(pool + CHAPTER_ENEMIES[chapter][:1 if number < 5 else 2]))
-            # Rotate the emphasis, retaining older enemies in every later chapter.
-            focus = pool[(number - 1) % len(pool)]
-            weights = tuple(4 + number % 3 if kind == focus else 3 if kind == CHAPTERS[chapter]["new_enemy"] else 1
-                            for kind in pool)
-            levels.append(LevelSpec(len(levels), chapter, number,
-                                    f"{CHAPTERS[chapter]['map']} / SECTOR {number:02d}",
-                                    pool, weights, max(0.20, .48 - chapter * .045 - number * .012),
-                                    number - 1, number == 10))
-    return tuple(levels)
+    definitions = load_campaign()["levels"]
+    return tuple(LevelSpec(index=index, chapter=row["chapter"], number=row["number"],
+                           map_name=f"{CHAPTERS[row['chapter']]['map']}: {row['title'].upper()}",
+                           pool=row["pool"], weights=row["weights"], spawn_interval=row["spawn_interval"],
+                           layout=row["number"] - 1, boss=row["kind"] == "boss",
+                           **{key: row[key] for key in ("kind", "boss_rank", "formation", "objective",
+                              "waves", "quota", "live_cap", "miniboss_chance", "elite_chance",
+                              "environment", "duration")})
+                 for index, row in enumerate(definitions))
 
 
 LEVELS = make_levels()
@@ -217,6 +210,8 @@ class HostileBullet:
         self.life = 7.0
         self.damage = 16
         self.hold_time = 0.0
+        self.turn_rate = 0.0
+        self.status = ""
 
     def update(self, dt, arena):
         frozen = min(dt, self.hold_time)
@@ -224,6 +219,9 @@ class HostileBullet:
         dt -= frozen
         if dt <= 0:
             return
+        if self.turn_rate:
+            self.vel.rotate_ip(self.turn_rate * dt)
+        self.vel += arena.force(self.pos) * dt * .45
         self.pos += self.vel * dt
         self.life -= dt
         if arena.blocked(self.pos, self.radius):
@@ -259,13 +257,33 @@ class DangerZone:
     def alive(self):
         return self.age < self.warning + self.duration
 
+    @property
+    def damage(self):
+        if self.kind == "blackhole":
+            return 55
+        if self.kind == "heat":
+            return 24
+        if self.kind == "radiation":
+            return 28
+        if self.kind == "shockwave":
+            return 34
+        if self.end is not None:
+            return 28 if self.radius < 20 else 45 + self.radius
+        return 32 + min(20, self.radius / 10)
+
     def hits(self, position, radius):
-        if self.kind in ("portal", "stasis"):
+        if self.kind in ("portal", "stasis", "repulsor", "emp"):
             return False
         if not self.active:
             return False
         if self.kind == "blackhole":
             return (position - self.pos).length_squared() < (radius + 25) ** 2
+        if self.kind == "shockwave":
+            delta = position - self.pos
+            reach = self.radius * (self.age - self.warning) / max(.01, self.duration)
+            angle = delta.as_polar()[1] % 360
+            # A persistent 70-degree escape wedge, shown in the ring.
+            return abs(delta.length() - reach) < radius + 13 and not 55 < angle < 125
         nearest = self.pos
         if self.end is not None:
             segment = self.end - self.pos
@@ -276,8 +294,15 @@ class DangerZone:
     def draw(self, surface, camera=Vec()):
         pos = self.pos - camera
         end = self.end - camera if self.end is not None else None
-        if self.kind != "blast":
+        if self.kind in ("portal", "stasis", "blackhole", "repulsor"):
             self.draw_spatial(surface, pos, end)
+            return
+        if self.kind == "shockwave":
+            radius = max(2, round(self.radius * max(0, self.age-self.warning) / max(.01, self.duration)))
+            if not self.active:
+                radius = round(self.radius)
+            pygame.draw.arc(surface, self.color, (pos.x-radius, pos.y-radius, radius*2, radius*2),
+                            math.radians(-55), math.radians(235), 5 if self.active else 1)
             return
         if self.end is not None:
             if self.active:
@@ -299,7 +324,7 @@ class DangerZone:
                                max(2, int(self.radius * progress)), 2)
 
     def draw_spatial(self, surface, pos, end):
-        if self.kind == "blackhole":
+        if self.kind in ("blackhole", "repulsor"):
             radius = round(self.radius)
             pygame.draw.circle(surface, (100, 97, 185), pos, radius, 1)
             if self.active:
@@ -344,7 +369,7 @@ class Enemy:
         self.kind = kind
         self.color = data["color"]
         self.radius = 10 if fragment else data["radius"]
-        self.hp = 20 if fragment else (data["hp"] + chapter // 2) * 20
+        self.hp = 20 if fragment else data["hp"] * 20
         self.max_hp = self.hp
         self.speed = (155 if fragment else data["speed"]) * (1 + chapter * 0.055)
         self.xp = 6 if fragment else data["xp"]
@@ -366,6 +391,10 @@ class Enemy:
         self.stun_time = 0.0
         self.slow_time = 0.0
         self.elite = False
+        self.armor_hp = float(data.get("armor", 0))
+        self.max_armor = self.armor_hp
+        self.state_time = 0.0
+        self.teleport_target = self.pos.copy()
 
     @staticmethod
     def spawn_position():
@@ -379,115 +408,17 @@ class Enemy:
         return Vec(-28, random.randrange(110, HEIGHT - 40))
 
     def update(self, dt, target, game=None):
-        first_shot=len(game.hostile_bullets) if game is not None else 0
-        self.hit_flash = max(0, self.hit_flash - dt)
-        self.age += dt
-        slowed=self.slow_time>0
-        self.slow_time=max(0,self.slow_time-dt)
-        if self.stun_time > 0:
-            self.stun_time = max(0.0, self.stun_time - dt)
-            return
-        self.rotation += dt * (2.5 if self.kind == "runner" else 1.1)
-        self.cooldown -= dt
-        offset = Vec(target) - self.pos
-        distance = offset.length()
-        direction = offset / distance if distance > 0 else Vec(1, 0)
-        movement = direction * self.speed
-        self.warning = False
-        if self.kind == "runner":
-            movement += direction.rotate(90) * math.sin(self.age * 7) * self.speed * 0.4
-        elif self.kind in ("gunner", "warden"):
-            movement *= 1 if distance > 310 else -0.7 if distance < 210 else 0
-            self.warning = self.cooldown < 0.6
-            self.locked_direction = direction
-            if self.cooldown <= 0 and game is not None:
-                if self.kind == "gunner":
-                    game.emit_hostile(self.pos, direction, 215 + self.chapter * 8, color=self.color)
-                else:
-                    for index in range(10):
-                        game.emit_hostile(self.pos, Vec(1, 0).rotate(index * 36), 155, color=self.color)
-                self.cooldown = 2.4 if self.kind == "gunner" else 3.5
-        elif self.kind == "charger":
-            if self.charge_time > 0:
-                self.charge_time -= dt
-                movement = self.locked_direction * 490
-            elif self.cooldown < 0.75:
-                movement *= 0.08
-                self.warning = True
-                if self.cooldown > 0.4:
-                    self.locked_direction = direction
-                if self.cooldown <= 0:
-                    self.charge_time = 0.52
-                    self.cooldown = 3.2
-        elif self.kind == "bomber":
-            if distance < 125 or self.armed:
-                if not self.armed:
-                    self.armed = True
-                    self.cooldown = 1.25
-                self.warning = True
-                movement *= 0.15
-                if self.cooldown <= 0 and game is not None:
-                    game.danger_zones.append(DangerZone(self.pos, 83, warning=0, duration=0.4, color=self.color))
-                    self.hp = 0
-                    game.burst(self.pos, self.color, 18)
-                    game.audio.play("explosion")
-        elif "attack" in ENEMY_TYPES[self.kind] and game is not None:
-            attack = ENEMY_TYPES[self.kind]["attack"]
-            orbit = attack in ("orbit","boomerang","mini_ring")
-            movement = direction*self.speed*(1 if distance>330 else -.4 if distance<190 else 0)
-            if orbit:
-                movement += direction.rotate(90)*self.speed*.8
-            self.warning = self.cooldown < .65
-            self.locked_direction = direction
-            if self.cooldown <= 0:
-                if attack in ("sniper","mini_beam"):
-                    game.danger_zones.append(DangerZone(self.pos, 12 if attack=="sniper" else 19, warning=.65,
-                        duration=.25, end=self.pos+direction*850, color=self.color))
-                elif attack in ("mine","frost"):
-                    game.danger_zones.append(DangerZone(Vec(target)+Vec(40,0).rotate(self.age*30), 65,
-                                                       warning=.9, duration=.55, color=self.color))
-                if attack=="medic":
-                    for ally in game.enemies:
-                        if (ally.pos-self.pos).length_squared()<170**2:
-                            ally.hp=min(ally.max_hp,ally.hp+8)
-                count = (12 if attack in ("medic","mini_ring") else 7 if attack in ("flame","mini_fan")
-                         else 5 if attack=="frost" else 2 if attack in ("leech","rift","boomerang")
-                         else 1 if attack=="sniper" else 3)
-                for index in range(count):
-                    shot = Vec(1,0).rotate(index*360/count+self.age*25) if count==12 else direction.rotate((index-(count-1)/2)*11)
-                    origin = self.pos
-                    if attack=="orbit":
-                        shot = direction.rotate(35+(index-1)*16)
-                    elif attack=="boomerang":
-                        shot = direction.rotate((1 if int(self.age/3)%2 else -1)*(25+index*19))
-                    elif attack=="rift":
-                        origin = self.pos+direction.rotate(90)*(index*36-18)
-                        shot = direction
-                    game.emit_hostile(origin,shot,460 if attack=="sniper" else 290 if attack in ("rift","leech") else 210, color=self.color)
-                if ENEMY_TYPES[self.kind].get("miniboss"):
-                    if self.chapter in (1,2,3):
-                        game.danger_zones.append(DangerZone(Vec(target),55+self.chapter*9,warning=1.1,duration=.45,color=self.color))
-                    if self.chapter==4:
-                        for shot in game.hostile_bullets[-count:]:
-                            shot.hold_time=.8
-                self.cooldown = 2.2 if ENEMY_TYPES[self.kind].get("miniboss") else 3.0
-        if game is not None and self.elite:
-            for shot in game.hostile_bullets[first_shot:]:
-                shot.damage *= 1.5
-        if slowed:
-            movement *= .55
-        previous = self.pos.copy()
-        delta = movement * dt
-        self.pos = game.arena.move(self.pos, delta, self.radius) if game else self.pos + delta
-        # Small tangential steps keep chasers from accumulating against one corner.
-        if game and delta.length_squared() > 0 and getattr(game.arena, "solid_at", game.arena.blocked)(self.pos + direction * 4, self.radius):
-            self.pos = game.arena.move(self.pos, direction.rotate(90) * self.speed * dt, self.radius)
-        actual = self.pos - previous
-        heading = actual if actual.length_squared() > .000001 else movement
-        self.facing = heading.normalize() if heading.length_squared() > .000001 else direction
+        from game.systems.hostile_ai import update_enemy
+        update_enemy(self, dt, target, game)
 
     def draw(self, surface, camera=Vec()):
         pos = self.pos - camera
+        if ENEMY_TYPES[self.kind]["attack"] == "stealth" and self.armed:
+            pygame.draw.lines(surface, tuple(c//3 for c in self.color), False,
+                              [pos-self.facing*self.radius, pos+self.facing*self.radius,
+                               pos+self.facing.rotate(90)*self.radius], 1)
+            pygame.draw.circle(surface, self.color, pos-self.facing*self.radius, 2)
+            return
         if self.elite:
             draw_neon_halo(surface,pos,(186,101,255),self.radius*3,175)
             for r in (self.radius+10,self.radius+16):
@@ -534,17 +465,21 @@ class Enemy:
             pygame.draw.circle(surface,self.color,pos,self.radius+12,2)
             title=pygame.font.SysFont("consolas",12,bold=True).render(ENEMY_TYPES[self.kind]["name"],True,self.color)
             surface.blit(title,title.get_rect(center=pos+Vec(0,-self.radius-22)))
+        from game.rendering.hostile_art import draw_hostile_details
+        draw_hostile_details(surface, self, pos, ENEMY_TYPES[self.kind]["attack"])
         if self.stun_time > 0:
             draw_stun(surface, pos, self.radius, self.age)
 
 class Boss:
-    def __init__(self, chapter):
+    def __init__(self, chapter, rank=2):
         self.chapter = chapter
+        self.rank = rank
         self.data = CHAPTERS[chapter]
-        self.name = self.data["boss"]
+        self.definition = self.data["bosses"][rank - 1]
+        self.name = self.definition["name"]
         self.color = self.data["color"]
-        self.radius = 46 + chapter * 3
-        self.max_hp = round((190 + chapter * 105) * 90 * .85)
+        self.radius = self.definition["radius"]
+        self.max_hp = self.definition["hp"]
         self.hp = float(self.max_hp)
         self.pos = Vec(0, -220)
         self.age = 0.0
@@ -567,199 +502,27 @@ class Boss:
 
     @property
     def pattern(self):
-        if not self.phase2:
-            return self.data["skills"]
-        return (("spiral", "cross", "fan", "rings"), ("charge", "wall", "mines", "rings"),
-                ("cross", "summon", "spiral", "beam"), ("wall", "artillery", "spiral", "charge"),
-                ("rift_portals", "time_stop", "rift_collapse", "black_hole"))[self.chapter]
+        return self.definition["skills"] if self.rank == 2 and self.phase2 else self.definition["skills"][:3]
 
     def begin_skill(self, game):
-        self.skill_index = (self.skill_index + 1) % len(self.pattern)
-        if self.skill_index == 0:
-            self.cycles += 1
-        self.skill = self.pattern[self.skill_index]
-        self.skill_time = 0.0
-        self.skill_duration = 3.0 if self.skill == "spiral" else 2.45
-        if self.chapter == 4:
-            self.skill_duration = {"rift_portals": 4.8, "black_hole": 5.4, "time_stop": 4.6, "rift_collapse": 5.8}[self.skill]
-        self.shot_timer = 0.0
-        self.shots = 0
-        self.locked_target = game.player.copy()
-        self.enraged = self.hp <= self.max_hp * 0.5
-        if self.enraged:
-            self.skill_duration *= 0.8
-        game.audio.play("shield")
-        if self.chapter == 4:
-            self.begin_spatial_skill(game)
-        if self.skill == "beam":
-            direction = self.locked_target - self.pos
-            direction = direction.normalize() if direction.length_squared() else Vec(0, 1)
-            game.danger_zones.append(DangerZone(self.pos, 20, .55, .9,
-                                                end=self.pos + direction * 1200, color=self.color))
-        elif self.skill == "cross":
-            x, y = self.locked_target
-            game.danger_zones.extend((DangerZone((x - 950, y), 19, .55, .85, end=(x + 950, y), color=self.color),
-                                       DangerZone((x, y - 950), 17, .8, .8, end=(x, y + 950), color=self.color)))
-        elif self.skill == "charge":
-            direction = self.locked_target - self.pos
-            self.dash_direction = direction.normalize() if direction.length_squared() else Vec(0, 1)
-            game.danger_zones.append(DangerZone(self.pos, self.radius * 0.6, .75, 0.1,
-                                                end=self.pos + self.dash_direction * 480, color=self.color))
-        elif self.skill == "summon":
-            game.summon_reinforcements(2)
-        elif self.skill == "mines":
-            for offset in (Vec(), Vec(-125, 0), Vec(125, 0), Vec(0, -115), Vec(0, 115),
-                           Vec(-100, -100), Vec(100, -100), Vec(-100, 100), Vec(100, 100)):
-                target = self.locked_target + offset
-                game.danger_zones.append(DangerZone(target, 60, .65, .65, color=self.color))
-
-    def begin_spatial_skill(self, game):
-        if self.skill in ("rift_portals", "rift_collapse"):
-            axis = Vec(340, 0).rotate(self.cycles * 47 + (35 if self.phase2 else 0))
-            game.danger_zones.append(DangerZone(self.locked_target-axis, 50, 1.05, 3.3,
-                                               end=self.locked_target+axis, color=self.color, kind="portal"))
-        if self.skill in ("black_hole", "rift_collapse"):
-            count = 2 if self.skill == "rift_collapse" else 1
-            for i in range(count):
-                offset = Vec(180, 0).rotate(self.cycles * 73 + i * 180)
-                game.danger_zones.append(DangerZone(self.locked_target+offset, 185, 1.25, 3.5,
-                                                   color=(187, 128, 255), kind="blackhole"))
-        if self.skill == "time_stop":
-            game.danger_zones.append(DangerZone(self.locked_target, 290, 1.1, 2.0,
-                                               color=(120, 205, 255), kind="stasis"))
-
-    def update_spatial_skill(self, dt, game):
-        t = self.skill_time
-        orbit = Vec(320, 0).rotate(self.age * (48 if self.phase2 else 24))
-        destination = game.player + orbit
-        self.pos += (destination-self.pos) * min(1, dt * 1.8)
-        if t < 1.1 or self.shot_timer > 0:
-            return
-        if self.skill in ("rift_portals", "rift_collapse"):
-            gates = [z for z in game.danger_zones if z.kind == "portal" and z.active]
-            if not gates:
-                return
-            gate = gates[-1]
-            source = gate.pos if self.shots % 2 == 0 else gate.end
-            aim = self.locked_target - source
-            for angle in (-18, -9, 0, 9, 18):
-                game.emit_hostile(source, aim.rotate(angle), 315 if self.phase2 else 265, color=self.color)
-            # Blink to a visible gate; the gate has already been telegraphed.
-            if self.phase2 and self.shots % 3 == 0:
-                self.pos = source.copy()
-            self.shot_timer = .30 if self.phase2 else .42
-        elif self.skill == "black_hole":
-            wells = [z for z in game.danger_zones if z.kind == "blackhole" and z.active]
-            for well in wells:
-                for index in range(8):
-                    direction = Vec(1, 0).rotate(index * 45 + self.shots * 16)
-                    game.emit_hostile(well.pos + direction * 35, direction, 190, color=(202, 145, 255))
-            self.shot_timer = .42
-        elif self.skill == "time_stop":
-            if self.shots:
-                return
-            for ring, count in ((245, 14), (345, 18 if self.phase2 else 14)):
-                for index in range(count):
-                    direction = Vec(1, 0).rotate(index * 360 / count + self.cycles * 13)
-                    origin = self.locked_target + direction * ring
-                    before = len(game.hostile_bullets)
-                    game.emit_hostile(origin, -direction, 370 if self.phase2 else 310,
-                                      color=(131, 217, 255))
-                    if len(game.hostile_bullets) > before:
-                        game.hostile_bullets[-1].hold_time = 1.75
-            self.shot_timer = 3.0
-        self.shots += 1
+        from game.systems.boss_ai import begin_skill
+        begin_skill(self, game)
 
     def update(self, dt, game):
-        real_dt=dt
-        slowed=self.slow_time>0
-        self.slow_time = max(0,self.slow_time-dt)
-        if slowed:
-            dt *= .55
-        self.hit_flash = max(0, self.hit_flash - dt)
-        self.age += dt
-        if self.stun_time > 0:
-            self.stun_time = max(0.0, self.stun_time - real_dt)
-            return
-        self.enraged = self.hp <= self.max_hp * 0.5
-        if self.enraged and not self.phase2:
-            self.phase2 = True
-            self.skill_index = -1
-            self.skill_time = self.skill_duration
-            self.phase_timer = .6
-            game.phase_notice = 3.0
-            game.burst(self.pos, self.color, 65, 1.8)
-            game.audio.play("evolve")
-        self.skill_time += dt
-        self.shot_timer -= dt
-        if self.skill_time >= self.skill_duration:
-            self.begin_skill(game)
-        t = self.skill_time
-        if self.chapter == 4:
-            self.update_spatial_skill(dt, game)
-            return
-        if self.skill == "charge" and .75 <= t < 1.55:
-            self.pos += self.dash_direction * (850 if self.phase2 else 720) * dt
-        else:
-            destination = game.player + Vec(math.sin(self.age * 0.5) * 240, -220 + math.sin(self.age * 0.8) * 42)
-            if self.phase2:
-                if self.chapter == 0:
-                    destination = game.player + Vec(285, 0).rotate(self.age * 62)
-                elif self.chapter == 1:
-                    destination = game.player + Vec(math.sin(self.age * 1.9) * 315, math.sin(self.age * 3.8) * 185)
-                elif self.chapter == 2:
-                    destination = game.player + Vec(math.sin(self.age * 2.2) * 260, -150 + math.cos(self.age * 1.5) * 160)
-                elif self.chapter == 3:
-                    destination = game.player + Vec(math.sin(self.age * 2.6) * 330, -160 + math.sin(self.age * 4.2) * 100)
-                else:
-                    destination = game.player + Vec(math.cos(self.age * 1.8) * 310, math.sin(self.age * 1.8) * 220)
-            self.pos += (destination - self.pos) * min(1, dt * (3.5 if self.phase2 else 1.9))
-        if self.phase2:
-            self.phase_timer -= dt
-            if self.phase_timer <= 0:
-                aim = game.player - self.pos
-                if aim.length_squared():
-                    for angle in (-15, 0, 15):
-                        game.emit_hostile(self.pos, aim.rotate(angle), 325 + self.chapter * 15, color=self.color)
-                self.phase_timer = .85
-        if t < .42 or self.shot_timer > 0:
-            return
-        direction = game.player - self.pos
-        direction = direction.normalize() if direction.length_squared() else Vec(0, 1)
-        speed = (260 + self.chapter * 18) * (1.3 if self.phase2 else 1)
-        if self.skill == "fan" and self.shots < 7:
-            for angle in (-44, -33, -22, -11, 0, 11, 22, 33, 44):
-                game.emit_hostile(self.pos, direction.rotate(angle), speed, color=self.color)
-            self.shot_timer = .20
-        elif self.skill == "rings" and self.shots < 5:
-            count = 32 + self.chapter * 6
-            for index in range(count):
-                game.emit_hostile(self.pos, Vec(1, 0).rotate(index * 360 / count + self.shots * 11),
-                                  speed * 0.82, color=self.color)
-            self.shot_timer = .32
-        elif self.skill == "spiral":
-            for angle in (0, 60, 120, 180, 240, 300):
-                game.emit_hostile(self.pos, Vec(1, 0).rotate(t * 120 + angle), speed, color=self.color)
-            self.shot_timer = .055 if self.phase2 else .09
-        elif self.skill == "artillery" and self.shots < 4:
-            game.danger_zones.append(DangerZone(game.player, 68, .65, .65, color=self.color))
-            self.shot_timer = .3
-        elif self.skill == "wall" and self.shots < 4:
-            gap = (self.shots * 2 + self.chapter) % 8
-            for index in range(12):
-                x = game.player.x - 440 + index * 79
-                if abs(index - gap - 2) > 1:
-                    game.emit_hostile((x, game.player.y - 430), (0, 1), 225, radius=7, color=self.color)
-            self.shot_timer = .44
-        else:
-            return
-        if self.enraged:
-            self.shot_timer *= 0.85
-        self.shots += 1
+        from game.systems.boss_ai import update_boss
+        update_boss(self, dt, game)
 
     def draw(self, surface, camera=Vec()):
         pos = self.pos - camera
         draw_neon_halo(surface, pos, self.color, self.radius * 2.1, 155)
+        if self.rank == 1:
+            from game.rendering.hostile_art import draw_midpoint_boss
+            draw_midpoint_boss(surface, self, pos)
+            if self.stun_time > 0:
+                draw_stun(surface, pos, self.radius, self.age)
+            if self.slow_time > 0:
+                pygame.draw.circle(surface, (119,219,255), pos, self.radius+9, 2)
+            return
         rotation = self.age * (0.9 if self.phase2 else 0.35)
         for radius in (self.radius + 27, self.radius + 37):
             pygame.draw.arc(surface, self.color, (pos.x - radius, pos.y - radius, radius * 2, radius * 2),
@@ -821,6 +584,8 @@ class Boss:
         pygame.draw.circle(surface, (5, 4, 15) if self.chapter == 4 else WHITE, pos, 11 if self.chapter == 4 else 9)
         if self.skill and self.skill_time < 0.9:
             pygame.draw.circle(surface, GOLD, pos, self.radius + 14, 2)
+        from game.rendering.hostile_art import draw_boss_signature
+        draw_boss_signature(surface, self, pos)
         if self.stun_time > 0:
             draw_stun(surface, pos, self.radius, self.age)
         if self.slow_time>0:

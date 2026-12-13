@@ -8,6 +8,7 @@ from game.entities.content import TUNING, tuning_limit, tuning_ranks, label, wra
 from game.ui.player_panels import stat_tile
 from game.systems.progression import UPGRADES, PART_TYPES, PART_NAMES, PARENTS
 from game.rendering.effects import draw_neon_halo
+from game.systems.hostile_ai import enemy_stats
 
 V=pygame.Vector2
 CYAN=(95,233,243)
@@ -28,18 +29,20 @@ class CatalogUI:
     def entries(self):
         if self.game.mode=="upgrade_index":
             return list(UPGRADES)
-        pool=set(kind for stage in LEVELS[self.chapter*10:self.chapter*10+10] for kind in stage.pool)
+        pool=set(kind for stage in LEVELS[self.chapter*20:self.chapter*20+20] for kind in stage.pool)
         return ["enemy:"+key for key,data in ENEMY_TYPES.items() if key in pool and not data.get("miniboss")]+[
-                "enemy:"+key for key in MINIBOSS_TYPES[self.chapter]]+[f"boss:{self.chapter}"]
+                "enemy:"+key for key in MINIBOSS_TYPES[self.chapter]]+[f"boss:{self.chapter}:1",f"boss:{self.chapter}:2"]
 
     def unlocked(self,key):
         token="upgrade:"+key if key in UPGRADES else key
+        if key and key.startswith("boss:") and key.endswith(":2") and key.rsplit(":",1)[0] in self.game.profile["discoveries"]:
+            return True
         return token in self.game.profile["discoveries"] or key in UPGRADES and self.game.perks.get(key,0)>0
 
     @staticmethod
     def type_name(key):
         if key in UPGRADES:return "SYSTEM UPGRADE"
-        if key.startswith("boss:"):return "CHAPTER BOSS"
+        if key.startswith("boss:"):return "CHAPTER FINAL BOSS" if key.endswith(":2") else "MIDPOINT BOSS"
         if key.startswith("ship:"):return "PLAYER WARSHIP"
         return "MINI BOSS" if ENEMY_TYPES[key[6:]].get("miniboss") else "REGULAR ENEMY"
 
@@ -54,31 +57,29 @@ class CatalogUI:
             data=UPGRADES[key]
             return [("MAX RANK",str(data["limit"]),1),("RUN RANK",str(self.game.perks.get(key,0)),self.game.perks.get(key,0)/data["limit"])]
         if key.startswith("boss:"):
-            actor=self.preview(key);xp=1800+int(key[5:])*1200
-            return [("HULL",f"{actor.max_hp:,}",actor.max_hp/50000),("PHASE 2","50% HP",.5),
-                    ("CONTACT DMG",f"{35*(1+int(key[5:])*10*.025):.1f}",.6),
-                    ("BASE XP",str(xp),xp/10000),("GOLD XP / 20%",str(xp*2),.2),("PURPLE XP / 2%",str(xp*10),.02),
-                    ("SHOT DAMAGE",f"{16*(1+int(key[5:])*10*.018):.1f}",.5),("PATTERNS",str(len(actor.pattern)),1)]
-        data=ENEMY_TYPES[key[6:]];stage_index=self.chapter*10+(5 if self.elite_view else 0)
-        factor=2.7 if self.elite_view else 1
-        hp=round(data["hp"]*20*(1+stage_index*.045)*factor)
-        xp=max(1,round(data["xp"]*.55*(1+stage_index*.025)))*(3 if self.elite_view else 1)
-        dmg=(28 if key[6:] in ("tank","charger") else 20)*(1+stage_index*.025)*(1.5 if self.elite_view else 1)
-        speed=data["speed"]*(1+stage_index*.004)*(1.15 if self.elite_view else 1)
+            actor=self.preview(key);xp=actor.definition["xp"];index=actor.chapter*20+(9 if actor.rank==1 else 19)
+            return [("HULL",f"{actor.max_hp:,}",actor.max_hp/65000),("PHASES","1 PHASE" if actor.rank==1 else "2 (<50% HP)",.5),
+                    ("CONTACT DMG",f"{35*(1+index*.025):.1f}",.6),
+                    ("BASE XP",str(xp),xp/10000),("GOLD XP (20%)",str(xp*2),.2),("PURPLE XP (2%)",str(xp*10),.02),
+                    ("SHOT DAMAGE",f"{16*(1+index*.018):.1f}",.5),("SKILLS",str(len(actor.definition["skills"])),1)]
+        data=ENEMY_TYPES[key[6:]]
+        stats=enemy_stats(key[6:],self.chapter,6 if self.elite_view else 1,self.elite_view)
+        hp,xp,dmg,speed=round(stats["hp"]),stats["xp"],stats["damage"],stats["speed"]
         return [("HULL",f"{hp:,}",hp/2000),("SPEED",f"{speed:.0f}",speed/300),("CONTACT DMG",f"{dmg:.1f}",dmg/100),
-                ("BASE XP",str(xp),xp/1500),("GOLD XP / 20%",str(xp*2),.2),("PURPLE XP / 2%",str(xp*10),.02),
-                ("SHOT DAMAGE",f"{16*(1+stage_index*.018)*(1.5 if self.elite_view else 1):.1f}" if data.get("attack") or key[6:] in ("gunner","warden") else "NONE",.5),
-                ("ATTACK PERIOD",("2.2s" if data.get("miniboss") else "3.0s") if data.get("attack") else "2.4s" if key[6:]=="gunner" else "3.5s" if key[6:]=="warden" else "CONTACT",.5)]
+                ("BASE XP",str(xp),xp/1500),("GOLD XP (20%)",str(xp*2),.2),("PURPLE XP (2%)",str(xp*10),.02),
+                ("ATTACK RANGE",f"{data['range']:g}",data["range"]/800),
+                ("ATTACK PERIOD",f"{data['period']:g}s",.5)]
 
     def preview(self,key):
         if key not in self.previews:
             state=random.getstate()
             try:
                 if key.startswith("boss:"):
-                    actor=Boss(int(key[5:]))
+                    parts=key.split(":")
+                    actor=Boss(int(parts[1]),int(parts[2]) if len(parts)>2 else 2)
                 else:
                     kind=key[6:]
-                    actor=Enemy(kind=kind,chapter=int(kind.split("_")[1]) if kind.startswith("mini_") else 0,position=V())
+                    actor=Enemy(kind=kind,chapter=ENEMY_TYPES[kind]["chapter"],position=V())
                 self.previews[key]=actor
             finally:
                 random.setstate(state)
@@ -125,7 +126,7 @@ class CatalogUI:
             actor.rotation=t
             actor.facing=V(0,-1).rotate(math.sin(t)*25)
             if isinstance(actor,Boss):
-                actor.phase2=int(t/8)%2==1
+                actor.phase2=actor.rank==2 and int(t/8)%2==1
             original_radius=actor.radius
             actor.radius=max(10,round(min(rect.width,rect.height)*.26))
             old_elite=getattr(actor,"elite",False)
@@ -152,7 +153,7 @@ class CatalogUI:
         if key.startswith("ship:"):
             return SHIPS[key[5:]]["name"]
         if key.startswith("boss:"):
-            return CHAPTERS[int(key[5:])]["boss"]
+            return self.preview(key).name
         return ENEMY_TYPES[key[6:]]["name"]
 
     def description(self,key):
@@ -161,9 +162,9 @@ class CatalogUI:
         if key.startswith("ship:"):
             return SHIPS[key[5:]]["description"]
         if key.startswith("boss:"):
-            chapter=int(key[5:])
-            return ("Chapter boss. Two phases; summons limited reinforcement waves. "
-                    +" / ".join(SKILL_NAMES.get(x,x) for x in CHAPTERS[chapter]["skills"]))
+            actor=self.preview(key)
+            return (("One phase, three skills. " if actor.rank==1 else "Two phases: 3 skills, then 5 below 50% HP. ")
+                    +", ".join(SKILL_NAMES[x] for x in actor.definition["skills"]))
         return " ".join(ENEMY_TYPES[key[6:]]["intel"])
 
     def stats(self,key):
@@ -171,15 +172,15 @@ class CatalogUI:
             return [f"LIMIT {UPGRADES[key]['limit']} RANKS",f"INSTALLED THIS RUN {self.game.perks.get(key,0)}"]
         if key.startswith("ship:"):
             ship=SHIPS[key[5:]]
-            return [f"DAMAGE {ship['damage']:g} / RATE {1/ship['fire_delay']:.2f}/s",f"HP {ship['max_health']} / ARMOR {ship['armor']}",f"SPEED {ship['move_speed']}"]
+            return [f"DAMAGE: {ship['damage']:g}   RATE: {1/ship['fire_delay']:.2f}/s",f"HP: {ship['max_health']}   ARMOR: {ship['armor']}",f"SPEED: {ship['move_speed']}"]
         if key.startswith("boss:"):
-            chapter=int(key[5:]); actor=self.preview(key)
-            base=1800+chapter*1200
-            return [f"HP {actor.max_hp:,}","PHASE 2 BELOW 50% HP",f"BASE XP {base:,} / MANY GEMS","GOLD x2 (20%) / PURPLE x10 (2%)"]
+            actor=self.preview(key)
+            return [f"HP: {actor.max_hp:,}","ONE PHASE" if actor.rank==1 else "PHASE 2 BELOW 50% HP",
+                    f"BASE XP: {actor.definition['xp']:,} (MANY GEMS)","GOLD x2 (20%), PURPLE x10 (2%)"]
         data=ENEMY_TYPES[key[6:]]
         xp=max(1,round(data["xp"]*.55))
-        return [f"BASE HP {data['hp']*20} / SPEED {data['speed']}",f"BASE CONTACT DMG {28 if key[6:] in ('tank','charger') else 20}",
-                f"BASE XP {xp} / GOLD {xp*2} / PURPLE {xp*10}","HP, SPEED, DAMAGE & XP SCALE BY SECTION","XP DROP: NORMAL 78% / GOLD 20% / PURPLE 2%"]
+        return [f"BASE HP: {data['hp']*20}   SPEED: {data['speed']}",f"BASE CONTACT DMG: {data['damage']}",
+                f"XP: {xp}, GOLD {xp*2}, PURPLE {xp*10}","HP, SPEED, DAMAGE & XP SCALE BY SECTION","XP DROP: NORMAL 78%, GOLD 20%, PURPLE 2%"]
 
     def draw(self,surface):
         surface.fill((7,16,30))
@@ -213,12 +214,12 @@ class CatalogUI:
         if self.selected:
             key=self.selected
             label(surface,self.title(key),(718,151),GOLD,17)
-            label(surface,self.type_name(key)+(" / ELITE" if self.elite_view else ""),(718,176),CYAN,11)
+            label(surface,self.type_name(key)+(" (ELITE)" if self.elite_view else ""),(718,176),CYAN,11)
             self.animate(surface,key,pygame.Rect(570,190,296,108))
             if key.startswith("enemy:") and not ENEMY_TYPES[key[6:]].get("miniboss"):
                 for index,title in enumerate(("STANDARD","ELITE")):
                     unlocked=index==0 or "elite:"+key[6:] in self.game.profile["discoveries"]
-                    self.game.button(surface,pygame.Rect(542+index*180,296,170,25),title if unlocked else "ELITE / LOCKED",
+                    self.game.button(surface,pygame.Rect(542+index*180,296,170,25),title if unlocked else "ELITE (LOCKED)",
                                      GOLD if self.elite_view==bool(index) else MUTED,True,unlocked)
             for index,(title,value,fraction) in enumerate(self.metrics(key)):
                 stat_tile(surface,pygame.Rect(535+index%2*187,327+index//2*47,179,43),title,value,
@@ -230,7 +231,7 @@ class CatalogUI:
             self.lock(surface,(718,267))
             wrapped(surface,"Encounter enemies or install upgrades to unlock their files. Locked entries cannot be inspected.",
                     (553,320),330,MUTED,14,6)
-        self.game.button(surface,pygame.Rect(45,566,180,36),"BACK / ESC",small=True)
+        self.game.button(surface,pygame.Rect(45,566,180,36),"BACK",small=True)
         self.game.button(surface,pygame.Rect(300,566,50,36),"<",small=True)
         self.game.button(surface,pygame.Rect(430,566,50,36),">",small=True)
         label(surface,f"{self.page+1}/{pages}",(390,584),GOLD)
@@ -262,93 +263,265 @@ class CatalogUI:
                                 self.elite_view=bool(index)
         return True
 
+    ATTACK_ROLES = {
+        "patrol": "SCOUT PURSUER", "runner": "FAST CHASER", "turret": "HEAVY ARTILLERY",
+        "shield": "SHIELD VANGUARD", "repair": "COMBAT MEDIC", "drill": "BEAM DRILLER",
+        "crawler": "ROCK STALKER", "bomber": "MINE LAYER", "armor": "ARMORED BRUISER",
+        "crystal": "CRYSTAL CANNON", "plasma": "HOMING PLASMA", "lightning": "ARC CONDUCTOR",
+        "hunter": "BLINK ASSASSIN", "leech": "ENERGY DRAINER", "splitter": "CELL SPLITTER",
+        "heat_beam": "THERMAL BEAM", "magma": "HAZARD BURNER", "radiation": "RADIATION UNIT",
+        "charge": "SOLAR CHARGER", "shockwave": "SHOCKWAVE TANK", "gravity": "GRAVITY WELL",
+        "stealth": "CLOAK PREDATOR", "jumper": "RIFT TELEPORTER", "singularity": "VOID ARTILLERY",
+        "guardian": "AEGIS SENTINEL", "custodian": "MINI BOSS: GUARDIAN",
+        "interdictor": "MINI BOSS: INTERDICTOR", "reaver": "MINI BOSS: REAVER",
+        "bulwark": "MINI BOSS: BULWARK", "weaver": "MINI BOSS: ION WEAVER",
+        "manta": "MINI BOSS: STRIKER", "juggernaut": "MINI BOSS: JUGGERNAUT",
+        "harbinger": "MINI BOSS: HARBINGER", "gravity_reaper": "MINI BOSS: REAPER",
+        "wraith": "MINI BOSS: WRAITH",
+    }
+
+    def intro_role(self, key):
+        if key.startswith("ship:"):
+            ship = SHIPS[key[5:]]
+            return f"TIER {ship['tier']} WARSHIP  |  {ship['mode'].upper()}"
+        if key.startswith("boss:"):
+            actor = self.preview(key)
+            return f"CHAPTER {actor.chapter + 1} BOSS  |  {CHAPTERS[actor.chapter]['name']}"
+        data = ENEMY_TYPES[key[6:]]
+        role = self.ATTACK_ROLES.get(data["attack"], "HOSTILE")
+        return f"CHAPTER {data['chapter'] + 1}: {CHAPTERS[data['chapter']]['name']}  |  {role}"
+
+    def intro_tiles(self, key):
+        if key.startswith("ship:"):
+            ship = SHIPS[key[5:]]
+            return (
+                ("HULL", str(ship["max_health"]), ship["max_health"] / 1400),
+                ("ARMOR", str(ship["armor"]), ship["armor"] / 250),
+                ("DAMAGE", f"{ship['damage']:g}", ship["damage"] / 150),
+                ("SPEED", str(ship["move_speed"]), ship["move_speed"] / 220),
+            )
+        if key.startswith("boss:"):
+            actor = self.preview(key)
+            return (
+                ("HULL", f"{actor.max_hp:,}", actor.max_hp / 65000),
+                ("SPEED", f"{actor.definition['speed']}", actor.definition["speed"] / 250),
+                ("PHASES", "1 PHASE" if actor.rank == 1 else "2 PHASES", 0.5 if actor.rank == 1 else 1.0),
+                ("SKILLS", str(len(actor.definition["skills"])), len(actor.definition["skills"]) / 5),
+            )
+        data = ENEMY_TYPES[key[6:]]
+        stats = enemy_stats(key[6:], data["chapter"], 1, False)
+        return (
+            ("BASE HP", f"{round(stats['hp']):,}", min(1.0, stats["hp"] / 1400)),
+            ("SPEED", f"{stats['speed']:.0f}", min(1.0, stats["speed"] / 240)),
+            ("DAMAGE", f"{stats['damage']:.0f}", min(1.0, stats["damage"] / 60)),
+            ("RANGE", f"{data['range']:g}", min(1.0, data["range"] / 500)),
+        )
+
     def draw_intro(self,surface):
         if not self.game.intro_queue:
             return
         key=self.game.intro_queue[0]
-        panel=pygame.Rect(170,75,620,495)
-        pygame.draw.rect(surface,(9,22,40),panel,border_radius=18)
-        pygame.draw.rect(surface,CYAN,panel,2,border_radius=18)
-        label(surface,"NEW WARSHIP" if key.startswith("ship:") else "NEW HOSTILE CONTACT",(480,110),CYAN,19)
-        label(surface,self.title(key),(480,145),GOLD,25)
-        self.animate(surface,key,pygame.Rect(345,170,270,170))
-        wrapped(surface,self.description(key),(210,354),540,WHITE,15,4)
-        stats=self.stats(key)
-        if stats:
-            label(surface,stats[0],(480,445),MUTED,13)
-        self.game.button(surface,pygame.Rect(354,494,252,44),"GOT IT",GOLD)
+        remaining=len(self.game.intro_queue)
+        accent=(SHIPS[key[5:]]["color"] if key.startswith("ship:") else
+                self.preview(key).color if key.startswith("boss:") else
+                ENEMY_TYPES[key[6:]]["color"])
+        panel=pygame.Rect(100,72,760,486)
+        pygame.draw.rect(surface,(9,21,38),panel,border_radius=18)
+        pygame.draw.rect(surface,accent,panel,2,border_radius=18)
+        # Top classification header bar
+        header_tag="NEW WARSHIP DEPLOYED" if key.startswith("ship:") else "BOSS INTEL" if key.startswith("boss:") else "NEW HOSTILE CONTACT"
+        label(surface,header_tag,(panel.x+24,panel.y+22),CYAN,13,False)
+        if remaining>1:
+            badge=pygame.Rect(panel.right-122,panel.y+15,98,24)
+            pygame.draw.rect(surface,(24,42,64),badge,border_radius=6)
+            pygame.draw.rect(surface,GOLD,badge,1,border_radius=6)
+            label(surface,f"{remaining} NEW",badge.center,GOLD,11)
+        label(surface,self.title(key),(panel.centerx,panel.y+58),accent,29)
+        label(surface,self.intro_role(key),(panel.centerx,panel.y+88),GOLD,12)
+
+        # Left animated showcase frame with tactical radar grid & scanline
+        preview_rect=pygame.Rect(panel.x+24,panel.y+112,282,280)
+        pygame.draw.rect(surface,(6,16,30),preview_rect,border_radius=12)
+        pygame.draw.rect(surface,(44,78,104),preview_rect,1,border_radius=12)
+        cx,cy=preview_rect.center
+        for rad in (52,92):
+            pygame.draw.circle(surface,(20,44,64),(cx,cy),rad,1)
+        pygame.draw.line(surface,(20,44,64),(preview_rect.x+16,cy),(preview_rect.right-16,cy),1)
+        pygame.draw.line(surface,(20,44,64),(cx,preview_rect.y+16),(cx,preview_rect.bottom-16),1)
+        scan_y=preview_rect.y+14+int((self.game.menu_time*95)%(preview_rect.height-28))
+        pygame.draw.line(surface,(*accent,110),(preview_rect.x+8,scan_y),(preview_rect.right-8,scan_y),1)
+        self.animate(surface,key,preview_rect.inflate(-16,-16))
+
+        # Right column: 2x2 stat tiles + Tactical Characteristics dossier box
+        right_x=preview_rect.right+20
+        right_w=panel.right-right_x-24
+        tile_w=(right_w-12)//2
+        for idx,(tname,tval,tfrac) in enumerate(self.intro_tiles(key)):
+            tx=right_x+(idx%2)*(tile_w+12)
+            ty=preview_rect.y+(idx//2)*58
+            stat_tile(surface,pygame.Rect(tx,ty,tile_w,50),tname,tval,accent,tfrac)
+
+        trait_rect=pygame.Rect(right_x,preview_rect.y+122,right_w,158)
+        pygame.draw.rect(surface,(12,28,46),trait_rect,border_radius=10)
+        pygame.draw.rect(surface,(46,80,104),trait_rect,1,border_radius=10)
+        pygame.draw.rect(surface,accent,(trait_rect.x,trait_rect.y+10,4,trait_rect.height-20),border_radius=2)
+        label(surface,"CHARACTERISTICS",(trait_rect.x+16,trait_rect.y+12),CYAN,12,False)
+        wrapped(surface,self.description(key),(trait_rect.x+16,trait_rect.y+36),trait_rect.width-28,WHITE,13,6)
+
+        # Bottom action buttons
+        btn_label="NEXT" if remaining>1 else "GOT IT"
+        self.game.button(surface,pygame.Rect(354,494,252,44),btn_label,GOLD)
+        if remaining>1:
+            self.game.button(surface,pygame.Rect(624,499,116,34),"SKIP ALL",CYAN,True)
+
+    TREE_BRANCHES = (
+        ("raptor", ("tempest", "prism")),
+        ("bulwark", ("titan", "lance")),
+        ("specter", ("hydra", "nova")),
+        ("vanguard", ("reaper", "aegis")),
+    )
+
+    @classmethod
+    def workshop_tree_rects(cls):
+        """Tree node layout: Tier 0 (left) -> Tier 1 (middle) -> Tier 2 (right)."""
+        rects = {"falcon": pygame.Rect(42, 290, 128, 66)}
+        for b_idx, (tier1, children) in enumerate(cls.TREE_BRANCHES):
+            base_y = 128 + b_idx * 104
+            rects[tier1] = pygame.Rect(216, base_y + 18, 146, 56)
+            for c_idx, child in enumerate(children):
+                rects[child] = pygame.Rect(410, base_y + c_idx * 48, 194, 42)
+        return rects
 
     def draw_workshop(self,surface):
         game=self.game
         pygame.draw.rect(surface,(9,22,39),(23,22,914,596),border_radius=17)
-        label(surface,"SHIP WORKSHOP",(480,55),CYAN,31)
-        label(surface,f"SECURED CREDITS {game.profile['parts']} / PARTS UNLOCK AND TUNE YOUR HULLS",(480,96),GOLD,12)
-        for index,(key,ship) in enumerate(SHIPS.items()):
-            rect=game.workshop_card(index)
-            unlocked=key in game.profile["crafted"]
-            pygame.draw.rect(surface,(23,43,62) if key==game.workshop_selected else (12,25,40),rect,border_radius=7)
-            pygame.draw.rect(surface,CYAN if key==game.workshop_selected else (48,72,94),rect,2,border_radius=7)
-            preview=pygame.Surface((rect.width,56),pygame.SRCALPHA)
-            draw_ship(preview,(rect.width/2,29),key,-math.pi/2+math.sin(game.menu_time)*.15,.57,game.menu_time,unlocked)
-            if not unlocked:
-                preview.set_alpha(62)
-            surface.blit(preview,rect.topleft)
-            if not unlocked:
-                pygame.draw.rect(surface,MUTED,(rect.centerx-6,rect.y+20,12,11),2,border_radius=2)
-                pygame.draw.arc(surface,MUTED,(rect.centerx-4,rect.y+13,8,12),0,math.pi,2)
-            label(surface,ship["name"],(rect.centerx,rect.y+59),ship["color"] if unlocked else MUTED,11)
-            label(surface,"UNLOCKED" if unlocked else "LOCKED",(rect.centerx,rect.y+74),CYAN if unlocked else MUTED,10)
+        label(surface,"SHIP WORKSHOP",(480,50),CYAN,30)
+        label(surface,f"SECURED CREDITS: {game.profile['parts']:,} - PARTS UNLOCK AND TUNE YOUR HULLS",(480,82),GOLD,12)
+        rects = self.workshop_tree_rects()
+        crafted = set(game.profile["crafted"])
+        for tx, title in ((106, "TIER 0"), (289, "TIER 1"), (507, "TIER 2")):
+            label(surface, title, (tx, 110), MUTED, 11)
+        root_r = rects["falcon"]
+        trunk_x = (root_r.right + rects["raptor"].left) // 2
+        for tier1, children in self.TREE_BRANCHES:
+            t1_r = rects[tier1]
+            t1_unlocked = tier1 in crafted
+            line_col = SHIPS[tier1]["color"] if t1_unlocked else (44, 68, 90)
+            pygame.draw.lines(surface, line_col, False, [
+                (root_r.right, root_r.centery), (trunk_x, root_r.centery),
+                (trunk_x, t1_r.centery), (t1_r.left, t1_r.centery)], 2)
+            branch_x = (t1_r.right + rects[children[0]].left) // 2
+            for child in children:
+                c_r = rects[child]
+                c_unlocked = child in crafted
+                c_col = SHIPS[child]["color"] if c_unlocked else (70, 108, 132) if t1_unlocked else (38, 58, 78)
+                pygame.draw.lines(surface, c_col, False, [
+                    (t1_r.right, t1_r.centery), (branch_x, t1_r.centery),
+                    (branch_x, c_r.centery), (c_r.left, c_r.centery)], 2)
+        for key, rect in rects.items():
+            ship = SHIPS[key]
+            unlocked = key in crafted
+            selected = key == game.workshop_selected
+            parent = PARENTS.get(key)
+            parent_locked = bool(parent and parent not in crafted)
+            bg = (24, 48, 72) if selected else (14, 30, 48) if unlocked else (10, 21, 35)
+            border = WHITE if selected else ship["color"] if unlocked else (48, 72, 94)
+            pygame.draw.rect(surface, bg, rect, border_radius=7)
+            pygame.draw.rect(surface, border, rect, 2 if selected else 1, border_radius=7)
+            tier = ship["tier"]
+            if tier == 2:
+                icon_w = 42
+                preview = pygame.Surface((icon_w, rect.height), pygame.SRCALPHA)
+                draw_ship(preview, (icon_w / 2, rect.height / 2), key, -math.pi / 2 + math.sin(game.menu_time) * .12, .42, game.menu_time, unlocked)
+                if not unlocked:
+                    preview.set_alpha(65)
+                surface.blit(preview, rect.topleft)
+                label(surface, ship["name"], (rect.x + 46, rect.y + 8), ship["color"] if unlocked else MUTED, 11, False)
+                status_txt = "UNLOCKED" if unlocked else ("PREREQ" if parent_locked else "LOCKED")
+                status_col = CYAN if unlocked else ((255, 132, 120) if parent_locked else MUTED)
+                label(surface, status_txt, (rect.x + 46, rect.y + 24), status_col, 9, False)
+            else:
+                icon_w = 46
+                preview = pygame.Surface((icon_w, rect.height), pygame.SRCALPHA)
+                draw_ship(preview, (icon_w / 2, rect.height / 2), key, -math.pi / 2 + math.sin(game.menu_time) * .14, .48, game.menu_time, unlocked)
+                if not unlocked:
+                    preview.set_alpha(65)
+                surface.blit(preview, rect.topleft)
+                label(surface, ship["name"], (rect.x + 48, rect.y + 13), ship["color"] if unlocked else MUTED, 11, False)
+                label(surface, "UNLOCKED" if unlocked else "LOCKED", (rect.x + 48, rect.y + 33), CYAN if unlocked else MUTED, 9, False)
         key=game.workshop_selected
         ship=SHIPS[key]
-        unlocked=key in game.profile["crafted"]
-        pygame.draw.rect(surface,(14,31,48),(623,120,290,474),border_radius=12)
-        label(surface,ship["name"],(768,146),ship["color"],19)
-        self.animate(surface,"ship:"+key,pygame.Rect(651,158,235,114))
-        label(surface,f"DMG {game.hull_stat('damage',key):.1f} / RATE {1/game.hull_stat('fire_delay',key):.2f}/s",(768,280),WHITE,12)
-        label(surface,f"HP {game.hull_stat('max_health',key)} / ARMOR {game.hull_stat('armor',key)}",(768,301),WHITE,12)
-        label(surface,f"SPEED {game.hull_stat('move_speed',key):.0f}",(768,322),WHITE,12)
+        unlocked=key in crafted
+        parent=PARENTS.get(key)
+        parent_locked=bool(not unlocked and parent and parent not in crafted)
+        pygame.draw.rect(surface,(14,31,48),(623,114,290,482),border_radius=12)
+        label(surface,ship["name"],(768,138),ship["color"],19)
+        self.animate(surface,"ship:"+key,pygame.Rect(651,150,235,108))
+        label(surface,f"DMG: {game.hull_stat('damage',key):.1f}   RATE: {1/game.hull_stat('fire_delay',key):.2f}/s",(768,268),WHITE,12)
+        label(surface,f"HP: {game.hull_stat('max_health',key)}   ARMOR: {game.hull_stat('armor',key)}",(768,288),WHITE,12)
+        label(surface,f"SPEED: {game.hull_stat('move_speed',key):.0f}",(768,308),WHITE,12)
         ranks=tuning_ranks(ship,game.profile["tuning"].get(key,{}))
         limit=tuning_limit(ship)
         if key=="falcon":
-            label(surface,"STARTER HULL / NO PARTS REQUIRED",(768,395),CYAN,12)
+            label(surface,"STARTER HULL (UNLOCKED)",(768,382),CYAN,12)
         for index,kind in enumerate(PART_TYPES if key!="falcon" else ()):
             x=674+index*94
             part=f"{key}:{kind}"
             amount=game.profile["components"].get(part,0)
             rank=ranks.get(kind,0)
             need=rank+1 if unlocked else 1
-            game.icons.draw(surface,"components",part,(x,371),57)
-            label(surface,{"chassis":"HULL","weapon":"WEAPON","core":"CORE"}[kind],(x,407),TUNING[kind]["color"],11)
+            game.icons.draw(surface,"components",part,(x,356),54)
+            label(surface,{"chassis":"HULL","weapon":"WEAPON","core":"CORE"}[kind],(x,390),TUNING[kind]["color"],11)
             maxed=unlocked and rank>=limit
-            label(surface,str(amount) if maxed else f"{amount}/{need}",(x,426),CYAN if maxed or amount>=need else (255,140,133),15)
-            label(surface,(f"MAX {limit}" if rank>=limit else f"RANK {rank}/{limit}" if unlocked else f"MISSING {max(0,1-amount)}"),(x,446),MUTED,10)
+            label(surface,str(amount) if maxed else f"{amount}/{need}",(x,409),CYAN if maxed or amount>=need else (255,140,133),14)
+            label(surface,(f"MAX {limit}" if rank>=limit else f"RANK {rank}/{limit}" if unlocked else f"MISSING {max(0,1-amount)}"),(x,427),MUTED,10)
             if unlocked and key!="falcon":
-                game.button(surface,pygame.Rect(x-41,463,83,28),"TUNE +",TUNING[kind]["color"],True,
+                game.button(surface,pygame.Rect(x-41,442,83,26),"TUNE +",TUNING[kind]["color"],True,
                             enabled=amount>=need and rank<limit)
+        if parent_locked:
+            label(surface, f"Need {SHIPS[parent]['name']} to unlock", (768, 486), (255, 130, 120), 12)
+        elif unlocked and key != "falcon":
+            label(surface, "PART COST = NEXT RANK", (768, 486), GOLD, 11)
         if not unlocked:
-            game.button(surface,pygame.Rect(644,507,244,36),"UNLOCK / USE 3 PARTS",GOLD,True)
+            game.button(surface, pygame.Rect(634, 504, 146, 36), "UNLOCK", GOLD, True, enabled=not parent_locked)
+            game.button(surface, pygame.Rect(788, 504, 114, 36), "TRIAL", CYAN, True)
         else:
-            label(surface,"PART COST = NEXT RANK",(768,516),GOLD,11)
-        wrapped(surface,"Hull: HP/armor. Weapon: damage/rate. Core: speed/energy regen.",(640,550),260,MUTED,11,3)
-        game.button(surface,pygame.Rect(52,564,190,34),"BACK / ESC",small=True)
-        wrapped(surface,game.workshop_status or "Secure NPC parts by retreating. Permanent tuning: tier 1 max 10, tier 2 max 20 per component.",(261,550),340,GOLD,12,4)
+            game.button(surface, pygame.Rect(686, 504, 164, 36), "TRIAL", CYAN, True)
+        wrapped(surface,"Hull: HP & armor. Weapon: damage & rate. Core: speed & energy regen.",(638,548),262,MUTED,10,3)
+        game.button(surface,pygame.Rect(42,564,170,34),"BACK",small=True)
+        wrapped(surface,game.workshop_status or "Follow the evolution branches to unlock ships. Use TRIAL to test any ship.",(226,556),384,GOLD,11,3)
 
     def handle_workshop(self,event):
         game=self.game
         if event.type==pygame.KEYDOWN and event.key==pygame.K_ESCAPE:
             game.change_mode("main_menu")
+            return True
         if event.type==pygame.MOUSEBUTTONDOWN and event.button==1:
             p=game.ui_mouse_position(event.pos)
-            for index,key in enumerate(SHIPS):
-                if game.workshop_card(index).collidepoint(p):
+            for key,rect in self.workshop_tree_rects().items():
+                if rect.collidepoint(p):
                     game.workshop_selected=key
+                    game.workshop_status=game.profile_error
+                    game.audio.play("ui")
                     return True
-            if pygame.Rect(52,564,190,34).collidepoint(p):
+            if pygame.Rect(42,564,170,34).collidepoint(p):
                 game.change_mode("main_menu")
-            elif pygame.Rect(644,507,244,36).collidepoint(p):
-                game.craft_ship(game.workshop_selected)
+                return True
+            key=game.workshop_selected
+            unlocked=key in game.profile["crafted"]
+            if not unlocked:
+                if pygame.Rect(634,504,146,36).collidepoint(p):
+                    game.craft_ship(key)
+                    return True
+                if pygame.Rect(788,504,114,36).collidepoint(p):
+                    game.start_trial(key)
+                    return True
             else:
+                if pygame.Rect(686,504,164,36).collidepoint(p):
+                    game.start_trial(key)
+                    return True
                 for index,kind in enumerate(PART_TYPES):
-                    if pygame.Rect(633+index*94,463,83,28).collidepoint(p):
-                        game.tune_ship(game.workshop_selected,kind)
+                    if pygame.Rect(633+index*94,442,83,26).collidepoint(p):
+                        game.tune_ship(key,kind)
+                        return True
         return True

@@ -44,6 +44,8 @@ class StreamingWorld:
         self.sky_cache = OrderedDict()
         self.sky_cache_limit = 12
         self.motion_chunks = {}
+        self.bonus_crates = []
+        self.terrain_health = {}
         self.prop_changes = {record["key"]: dict(record) for record in (prop_changes or [])}
         self.time = elapsed
         # Absolute time is for supply respawn; level age drives deterministic drift.
@@ -64,6 +66,8 @@ class StreamingWorld:
                  ^ ((cy * 19349663) & 0xFFFFFFFFFFFFFFFF) ^ (self.spec.index * 83492791))
         rng = random.Random(mixed)
         obstacles, fields = [], []
+        if self.spec.bonus:
+            return obstacles, fields
         # A boss gets a clear local arena, while exploration remains unbounded.
         safe_radius = 620 if self.spec.boss else 200
         for _ in range(rng.randint(1, 3)):
@@ -80,6 +84,8 @@ class StreamingWorld:
         return obstacles, fields
 
     def generate_props(self, key):
+        if self.spec.bonus:
+            return []
         cx, cy = key
         seed = (self.seed ^ (cx * 73856093) ^ (cy * 19349663) ^ (self.spec.index * 83492791)) & 0xFFFFFFFFFFFFFFFF
         rng = random.Random(seed ^ 0xA51C0DE)
@@ -145,6 +151,8 @@ class StreamingWorld:
                         crate.set_time(self.motion_age, self.flow)
 
     def record_damage(self, crate):
+        if getattr(crate, "bonus", False):
+            return
         self.prop_changes[crate.key] = dict(key=crate.key, hp=max(0, crate.hp), expires=self.time + RESPAWN_SECONDS,
                                            offset=list(crate.push_offset), velocity=list(crate.push_velocity), push_age=crate.push_age)
         while len(self.prop_changes) > 1024:
@@ -158,7 +166,25 @@ class StreamingWorld:
         right, bottom = math.floor((x + reach) / CHUNK_SIZE), math.floor((y + reach) / CHUNK_SIZE)
         return [crate for x in range(left, right + 1) for y in range(top, bottom + 1)
                 for crate in self.prop_chunks.get((x, y), ()) if crate.hp > 0
-                and (crate.pos - position).length_squared() < (distance + crate.radius) ** 2]
+                and (crate.pos - position).length_squared() < (distance + crate.radius) ** 2] + [
+                    crate for crate in self.bonus_crates if crate.hp > 0
+                    and (crate.pos-position).length_squared() < (distance+crate.radius)**2]
+
+    def damage_terrain(self, position, damage, radius=1):
+        if self.spec.chapter != 1:
+            return False
+        for key, (obstacles, _) in self.chunks.items():
+            for rect in obstacles:
+                if circle_rect(position, max(1,radius), rect):
+                    ident = id(rect)
+                    self.terrain_health[ident] = self.terrain_health.get(ident, 180.) - damage
+                    if self.terrain_health[ident] <= 0:
+                        obstacles.remove(rect)
+                        self.motion_chunks[key] = [m for m in self.motion_chunks[key] if m.target is not rect]
+                        del self.terrain_health[ident]
+                        return True
+                    return False
+        return False
 
     def ensure(self, position, view_size=None):
         center = self.key(Vec(position) - self.flow)
@@ -173,6 +199,8 @@ class StreamingWorld:
                   for dy in range(-radius[1], radius[1] + 1)}
         for key in tuple(self.chunks):
             if key not in wanted:
+                for rect in self.chunks[key][0]:
+                    self.terrain_health.pop(id(rect), None)
                 del self.chunks[key]
                 self.prop_chunks.pop(key, None)
                 self.motion_chunks.pop(key, None)
@@ -274,6 +302,18 @@ class StreamingWorld:
         return any(circle_rect(position, max(1, radius), rect)
                    for obstacles, _ in self.nearby(position, radius + 100) for rect in obstacles)
 
+    def clear_position(self, position, radius=1):
+        point = Vec(position)
+        if not self.blocked(point, radius):
+            return point
+        # Teleports/spawn formations must resolve outside the moving metal.
+        for distance in range(35, 351, 35):
+            for angle in range(0, 360, 30):
+                candidate = point + Vec(distance, 0).rotate(angle)
+                if not self.blocked(candidate, radius):
+                    return candidate
+        return self.move(point, Vec(), radius)
+
     def solid_at(self, position, radius=1):
         return self.blocked(position, radius)
 
@@ -287,17 +327,24 @@ class StreamingWorld:
             for _, fields in self.nearby(position):
                 if any((position - center).length_squared() < radius ** 2 for center, radius, _ in fields):
                     return .62
+        elif self.spec.chapter == 4:
+            for _, fields in self.nearby(position, 220):
+                if any((position - center).length_squared() < (radius * 2.4) ** 2 for center, radius, _ in fields):
+                    return .45
         return 1.0
 
     def force(self, position):
         force = Vec()
         if self.spec.chapter == 4:
-            for _, fields in self.nearby(position, 190):
+            for _, fields in self.nearby(position, 220):
                 for center, radius, _ in fields:
                     offset = center - position
                     distance = offset.length()
-                    if 1 < distance < radius * 2.5:
-                        force += offset / distance * 70 * (1 - distance / (radius * 2.5))
+                    reach = radius * 2.5
+                    if 1 < distance < reach:
+                        force += offset / distance * 145 * (0.55 + 0.45 * (1 - distance / reach))
+            if force.length_squared() > 165 ** 2:
+                force.scale_to_length(165)
         return force
 
     def dangerous(self, position, radius, elapsed):
@@ -333,10 +380,6 @@ class StreamingWorld:
         for cx in range(first[0], last[0] + 1):
             for cy in range(first[1], last[1] + 1):
                 surface.blit(self.sky_tile((cx, cy)), Vec(cx * CHUNK_SIZE, cy * CHUNK_SIZE) - offset)
-        distant = (Vec(surface.get_width() * .84, surface.get_height() * .23)
-                   - (camera - self.origin) * .025)
-        planet = planet_sprite(self.spec.chapter)
-        surface.blit(planet, planet.get_rect(center=distant))
         draw_near_stars(surface, camera, elapsed, self.seed)
 
     def prepare_view(self, surface, elapsed, camera, stage_time=None, progress=None):
@@ -354,22 +397,18 @@ class StreamingWorld:
         debris = [motion for motions in self.motion_chunks.values() for motion in motions
                   if isinstance(motion.target, pygame.Rect) and view.colliderect(motion.target)
                   and motion.sprite is None]
-        total = len(tiles) + len(debris) + 2
+        total = len(tiles) + len(debris) + 1
         completed = 0
         for index, key in enumerate(tiles):
             self.sky_tile(key)
             completed += 1
             if progress:
-                progress(completed / total, f"Starfield tiles / {index + 1} of {len(tiles)}")
-        planet_sprite(self.spec.chapter)
-        completed += 1
-        if progress:
-            progress(completed / total, "Planetary backdrop ready")
+                progress(completed / total, f"Starfield tiles: {index + 1} of {len(tiles)}")
         for index, motion in enumerate(debris):
             motion.sprite = make_debris_sprite(motion.anchor.size, self.spec.chapter, motion.seed)
             completed += 1
             if progress:
-                progress(completed / total, f"Drifting scenery / {index + 1} of {len(debris)}")
+                progress(completed / total, f"Drifting scenery: {index + 1} of {len(debris)}")
         self.draw(surface, elapsed, camera, stage_time)
         if progress:
             progress(1.0, "Viewport ready")
@@ -402,3 +441,111 @@ class StreamingWorld:
                 image = pygame.transform.rotate(motion.sprite, angle)
                 point = motion.pos - camera
                 surface.blit(image, image.get_rect(center=point))
+
+    def draw_radar(self, surface, player, game=None):
+        """Player-centered tactical minimap matching the Rest Station radar style."""
+        frame = pygame.Rect(surface.get_width() - 192, surface.get_height() - 211, 172, 143)
+        layer = pygame.Surface(frame.size, pygame.SRCALPHA)
+        pygame.draw.rect(layer, (4, 12, 24, 135), layer.get_rect())
+        pygame.draw.rect(layer, (50, 78, 96, 180), layer.get_rect(), 1)
+        center = Vec(frame.width / 2, frame.height / 2)
+        scale = 0.06  # ~2860 x 2380 world-unit tactical radar window
+        radar_range = 1500
+        inner = pygame.Rect(3, 3, frame.width - 6, frame.height - 6)
+
+        def point(position):
+            return center + (Vec(position) - player) * scale
+
+        def clamped(position):
+            p = point(position)
+            return Vec(max(inner.left + 2, min(inner.right - 2, p.x)),
+                       max(inner.top + 2, min(inner.bottom - 2, p.y)))
+
+        # Subtle radar grid rings & crosshair matching the harbor aesthetic.
+        pygame.draw.line(layer, (24, 46, 66, 95), (center.x, 4), (center.x, frame.height - 5), 1)
+        pygame.draw.line(layer, (24, 46, 66, 95), (4, center.y), (frame.width - 5, center.y), 1)
+        pygame.draw.circle(layer, (28, 54, 76, 95), (round(center.x), round(center.y)), 42, 1)
+
+        # Nearby drifting terrain obstacles & hazard fields.
+        for obstacles, fields in self.chunks.values():
+            for rect in obstacles:
+                p = point(rect.center)
+                if not inner.collidepoint(p):
+                    continue
+                w = max(2, round(rect.width * scale))
+                h = max(2, round(rect.height * scale))
+                pygame.draw.rect(layer, (68, 92, 114, 165), (round(p.x - w / 2), round(p.y - h / 2), w, h))
+            for field_pos, radius, _ in fields:
+                p = point(field_pos)
+                if inner.collidepoint(p):
+                    pygame.draw.circle(layer, (*self.theme["color"], 110), (round(p.x), round(p.y)),
+                                       max(2, round(radius * scale)), 1)
+
+        # Supply crates and Golden Salvage targets.
+        for crate in self.crates_near(player, radar_range):
+            p = point(crate.pos)
+            if not inner.collidepoint(p):
+                continue
+            if getattr(crate, "bonus", False):
+                r = 3 if getattr(crate, "size", "") == "large" else 2
+                pygame.draw.circle(layer, (255, 214, 83), (round(p.x), round(p.y)), r)
+            else:
+                pygame.draw.rect(layer, (140, 220, 195), (round(p.x - 1), round(p.y - 1), 3, 3))
+
+        if game is not None:
+            # Space relays & traps.
+            if getattr(game, "space_devices", None):
+                for device in game.space_devices.nearby(player, radar_range):
+                    p = point(device.pos)
+                    if not inner.collidepoint(p):
+                        continue
+                    if device.kind == "relay" and not device.used:
+                        pygame.draw.circle(layer, (96, 242, 160), (round(p.x), round(p.y)), 3)
+                    elif device.kind != "relay":
+                        pygame.draw.circle(layer, (185, 130, 90, 150), (round(p.x), round(p.y)), 1)
+            # Rift cache.
+            rift = getattr(game, "rift_cache", None)
+            if rift is not None and rift.hp > 0:
+                p = clamped(rift.pos)
+                pygame.draw.circle(layer, (207, 166, 255), (round(p.x), round(p.y)), 3)
+            # Hostiles: regular red, elite violet-red, mini-boss orange-red.
+            for enemy in getattr(game, "enemies", ()):
+                if enemy.hp <= 0:
+                    continue
+                p = point(enemy.pos)
+                if not inner.collidepoint(p):
+                    continue
+                if getattr(enemy, "miniboss", False):
+                    pygame.draw.circle(layer, (255, 155, 65), (round(p.x), round(p.y)), 3)
+                elif getattr(enemy, "elite", False):
+                    pygame.draw.circle(layer, (220, 110, 255), (round(p.x), round(p.y)), 3)
+                else:
+                    pygame.draw.circle(layer, (255, 86, 98), (round(p.x), round(p.y)), 2)
+            # Boss blip (always clamped to radar rim when alive so direction stays clear).
+            boss = getattr(game, "boss", None)
+            if boss is not None and boss.hp > 0:
+                p = clamped(boss.pos)
+                pygame.draw.circle(layer, (255, 68, 86), (round(p.x), round(p.y)), 4)
+                pygame.draw.circle(layer, (255, 220, 225), (round(p.x), round(p.y)), 4, 1)
+
+        # Player marker at center.
+        pygame.draw.circle(layer, (255, 255, 240), (round(center.x), round(center.y)), 3)
+        # Plasma Storm radar jamming static interference (Chapter 3).
+        env = getattr(game, "environment", None) if game is not None else None
+        if env is not None and getattr(env, "radar_jammed", False):
+            jam = pygame.Surface(frame.size, pygame.SRCALPHA)
+            jam.fill((12, 42, 26, 175))
+            seed = int(getattr(game, "elapsed", 0) * 28)
+            rng = random.Random(seed)
+            for y in range(2, frame.height - 2, 4):
+                alpha = rng.randint(45, 165)
+                pygame.draw.line(jam, (88, 255, 158, alpha), (2, y), (frame.width - 3, y), 1)
+            for _ in range(14):
+                gx = rng.randint(6, frame.width - 8)
+                gy = rng.randint(6, frame.height - 8)
+                pygame.draw.rect(jam, (140, 255, 185, rng.randint(90, 210)), (gx, gy, rng.randint(3, 14), 2))
+            from game.entities.content import label
+            label(jam, "RADAR JAMMED", (frame.width // 2, frame.height // 2), (165, 255, 195), 13)
+            layer.blit(jam, (0, 0))
+            pygame.draw.rect(layer, (110, 255, 170, 220), layer.get_rect(), 1)
+        surface.blit(layer, frame)

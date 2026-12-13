@@ -233,7 +233,7 @@ class RestWorld:
     def dangerous(self, *_):
         return False
 
-    def draw_radar(self, surface, player):
+    def draw_radar(self, surface, player, game=None):
         """Small harbor chart so the larger station remains easy to navigate."""
         frame = pygame.Rect(surface.get_width() - 192, surface.get_height() - 211, 172, 143)
         layer = pygame.Surface(frame.size, pygame.SRCALPHA)
@@ -251,6 +251,12 @@ class RestWorld:
         pygame.draw.circle(layer, (100, 210, 255), point(self.GATE), 3)
         for pos, _, _ in self.satellites:
             pygame.draw.circle(layer, (88, 117, 145), point(pos), 1)
+        if game is not None and getattr(game, "police_active", False):
+            police_pt = point(game.police_pos)
+            police_pt = V(max(4, min(frame.width - 4, police_pt.x)),
+                          max(4, min(frame.height - 4, police_pt.y)))
+            siren = (255, 65, 86) if int(game.police_age * 8) % 2 == 0 else (80, 163, 255)
+            pygame.draw.circle(layer, siren, (round(police_pt.x), round(police_pt.y)), 4)
         pygame.draw.circle(layer, (255, 255, 240), point(player), 3)
         surface.blit(layer, frame)
 

@@ -1,8 +1,9 @@
 """Live pilot sheet, shortcut guide and paged debug stat controls."""
 import math
 import pygame
-from game.entities.content import label, wrapped
+from game.entities.content import label, wrapped, level_scale, font as content_font
 from game.entities.ships import SHIPS, draw_ship
+from game.systems.progression import UPGRADES, MAX_LEVEL
 
 V=pygame.Vector2
 CYAN=(95,231,245)
@@ -11,20 +12,20 @@ WHITE=(230,245,255)
 MUTED=(133,160,185)
 # Minimum, maximum, +/- increment, display label. Shared with save validation.
 STAT_LIMITS={
-    "damage":(.1,100000,5,"DAMAGE"), "rate":(.1,60,1,"FIRE RATE / SEC"),
+    "damage":(.1,100000,5,"DAMAGE"), "rate":(.1,60,1,"FIRE RATE (PER SEC)"),
     "health":(1,100000,100,"MAX HP"), "hp":(1,100000,100,"CURRENT HP"),
     "armor_cap":(0,2000,25,"ARMOR CAPACITY"), "armor":(0,2000,25,"CURRENT ARMOR"),
     "energy":(0,1000,10,"ENERGY"), "speed":(10,1200,10,"FLIGHT SPEED"),
-    "magnet":(10,600,10,"XP PICKUP RANGE"), "regen":(0,200,1,"HP REGEN / SEC"),
-    "energy_regen":(0,100,1,"ENERGY REGEN / SEC"), "max_shield":(0,12,1,"SHIELD CAPACITY"),
+    "magnet":(10,600,10,"XP PICKUP RANGE"), "regen":(0,200,1,"HP REGEN (PER SEC)"),
+    "energy_regen":(0,100,1,"ENERGY REGEN (PER SEC)"), "max_shield":(0,12,1,"SHIELD CAPACITY"),
     "shield":(0,12,1,"SHIELD CHARGES"), "lives":(1,9,1,"LIVES"),
     "level":(1,25,1,"EXP LEVEL"), "xp":(0,1000000,100,"CURRENT XP"),
     "credits":(0,100000000,100,"CREDITS"),
     "energy_cap":(25,1000,25,"ENERGY CAPACITY"),
-    "shield_recharge":(.2,60,1,"SHIELD RECHARGE / SEC"),
+    "shield_recharge":(.2,60,1,"SHIELD RECHARGE (SEC)"),
     "lifesteal":(0,50,1,"HP PER KILL"),
-    "damage_buff":(0,50,5,"DAMAGE BUFF / SEC"), "rapid_buff":(0,50,5,"FIRE RATE BUFF / SEC"),
-    "speed_buff":(0,50,5,"SPEED BUFF / SEC"), "phase_buff":(0,50,2,"INVULNERABILITY / SEC"),
+    "damage_buff":(0,50,5,"DAMAGE BUFF (SEC)"), "rapid_buff":(0,50,5,"FIRE RATE BUFF (SEC)"),
+    "speed_buff":(0,50,5,"SPEED BUFF (SEC)"), "phase_buff":(0,50,2,"INVULNERABILITY (SEC)"),
 }
 
 
@@ -45,6 +46,7 @@ class PilotPanels:
     def __init__(self,game):
         self.game=game
         self.page=0
+        self.upgrades_page=0
 
     def value(self,name):
         g=self.game
@@ -76,7 +78,13 @@ class PilotPanels:
             value=int(value)
             if name=="shield":value=min(g.max_shield,value)
             setattr(g,name,value)
-            if name=="level":g.xp_needed=g.xp_for_level(value);g.xp=0
+            if name=="level":
+                old_max=g.max_health
+                old_armor=g.armor_value()
+                g.xp_needed=g.xp_for_level(value);g.xp=0
+                g.sync_health(heal=False)
+                if g.max_health>old_max:g.health=min(g.max_health,g.health+(g.max_health-old_max))
+                g.armor=min(g.armor_value(),g.armor+max(0,g.armor_value()-old_armor))
         elif name=="credits":
             difference=int(value)-g.wallet()
             if difference>=0:
@@ -150,79 +158,247 @@ class PilotPanels:
 
     def rect(self):
         w,h=self.game.world_size()
-        return pygame.Rect((w-900)//2,(h-550)//2,900,550)
+        return pygame.Rect((w-920)//2,(h-560)//2,920,560)
+
+    @staticmethod
+    def draw_effect_icon(surface, rect, kind, color):
+        """Distinct vector emblem for each active buff, serum, or status effect."""
+        cx, cy = rect.centerx, rect.centery - 3
+        pygame.draw.rect(surface, (14, 30, 48), rect, border_radius=6)
+        pygame.draw.rect(surface, color, rect, 1, border_radius=6)
+        k = kind.lower()
+        if "damage" in k or "overdrive" in k:
+            # Crossed lightning / sword burst
+            pygame.draw.polygon(surface, color, [(cx+2, cy-9), (cx-5, cy+1), (cx, cy+1), (cx-2, cy+9), (cx+5, cy-1), (cx, cy-1)])
+        elif "rapid" in k or "cycler" in k:
+            # Double forward chevrons
+            for dx in (-4, 2):
+                pygame.draw.lines(surface, color, False, [(cx+dx-3, cy-6), (cx+dx+3, cy), (cx+dx-3, cy+6)], 2)
+        elif "speed" in k or "thrust" in k or "nitro" in k:
+            # Sleek thruster wing
+            pygame.draw.polygon(surface, color, [(cx+8, cy), (cx-6, cy-7), (cx-2, cy), (cx-6, cy+7)])
+        elif "invulnerable" in k or "god" in k or "phase" in k:
+            # Hexagon energy shield
+            pts = [(cx+math.cos(i*math.tau/6)*8, cy+math.sin(i*math.tau/6)*8) for i in range(6)]
+            pygame.draw.polygon(surface, color, pts, 2)
+            pygame.draw.circle(surface, color, (cx, cy), 3)
+        elif "cloak" in k:
+            # Phase eye / ghost diamond
+            pygame.draw.polygon(surface, color, [(cx, cy-8), (cx+9, cy), (cx, cy+8), (cx-9, cy)], 2)
+            pygame.draw.circle(surface, color, (cx, cy), 2)
+        elif "radiation" in k:
+            # Radiation trefoil
+            pygame.draw.circle(surface, color, (cx, cy), 3)
+            for a in (30, 150, 270):
+                p = V(cx, cy) + V(6, 0).rotate(a)
+                pygame.draw.circle(surface, color, (round(p.x), round(p.y)), 3, 1)
+        elif "emp" in k:
+            # Jammed spark
+            pygame.draw.circle(surface, color, (cx, cy), 7, 1)
+            pygame.draw.line(surface, color, (cx-6, cy-6), (cx+6, cy+6), 2)
+        elif "slow" in k:
+            # Frost crystal
+            for a in (0, 60, 120):
+                d = V(8, 0).rotate(a)
+                pygame.draw.line(surface, color, V(cx, cy) - d, V(cx, cy) + d, 2)
+        else:
+            # Serum vial
+            pygame.draw.rect(surface, color, (cx-4, cy-4, 8, 11), 2, border_radius=2)
+            pygame.draw.line(surface, color, (cx-3, cy-7), (cx+3, cy-7), 2)
 
     def handle_live(self,event):
         g=self.game
         if g.mode not in ("playing","rest"):return False
-        if event.type==pygame.KEYDOWN and event.key in (pygame.K_c,pygame.K_F1,pygame.K_u,pygame.K_b):
-            g.card_panels.toggle({pygame.K_c:"character",pygame.K_F1:"help",pygame.K_u:"upgrades",pygame.K_b:"inventory"}[event.key])
+        if event.type==pygame.KEYDOWN and event.key in (pygame.K_c,pygame.K_F1,pygame.K_b):
+            g.card_panels.toggle({pygame.K_c:"character",pygame.K_F1:"help",pygame.K_b:"inventory"}[event.key])
             pygame.mouse.set_visible(bool(g.info_panel) or g.mode=="rest")
             return True
         if g.info_panel not in ("character","help"):return False
+        if g.info_panel=="character":
+            installed=[k for k,v in g.perks.items() if v>0]
+            pages=max(1,math.ceil(len(installed)/8))
+            if event.type==pygame.MOUSEWHEEL:
+                self.upgrades_page=max(0,min(pages-1,self.upgrades_page-event.y))
+                return True
+            if event.type==pygame.KEYDOWN and event.key in (pygame.K_PAGEUP,pygame.K_PAGEDOWN):
+                step=-1 if event.key==pygame.K_PAGEUP else 1
+                self.upgrades_page=max(0,min(pages-1,self.upgrades_page+step))
+                return True
         if event.type==pygame.MOUSEBUTTONDOWN:
             p=g.mouse_position(event.pos)
-            if pygame.Rect(self.rect().right-38,self.rect().top,38,38).collidepoint(p):g.info_panel=""
-            return self.rect().collidepoint(p)
+            r=self.rect()
+            if pygame.Rect(r.right-38,r.top,38,38).collidepoint(p):
+                g.info_panel=""
+                return True
+            if g.info_panel=="character" and event.button==1:
+                installed=[k for k,v in g.perks.items() if v>0]
+                pages=max(1,math.ceil(len(installed)/8))
+                if pygame.Rect(r.right-136,r.y+54,28,24).collidepoint(p):
+                    self.upgrades_page=max(0,self.upgrades_page-1);return True
+                if pygame.Rect(r.right-54,r.y+54,28,24).collidepoint(p):
+                    self.upgrades_page=min(pages-1,self.upgrades_page+1);return True
+            return r.collidepoint(p)
         return False
 
     def draw_live(self,surface):
         g=self.game;r=self.rect()
         pygame.draw.rect(surface,(7,21,38),r,border_radius=14)
         pygame.draw.rect(surface,CYAN,r,2,border_radius=14)
-        label(surface,"CHARACTER STATUS / C" if g.info_panel=="character" else "SHORTCUT GUIDE / F1",(r.centerx,r.y+29),CYAN,25)
+        label(surface,"C: CHARACTER STATUS" if g.info_panel=="character" else "F1: SHORTCUT GUIDE",(r.centerx,r.y+26),CYAN,24)
         label(surface,"X",(r.right-20,r.y+19),WHITE,18)
         if g.info_panel=="help":
-            rows=(("WASD / ARROWS","Move and steer"),("MOUSE / LEFT CLICK","Aim / fire / charge and release"),
-                  ("SHIFT / SPACE","Nitro / invulnerable boost"),("E","Dock, trade, relay or depart station"),
-                  ("B / DRAG / 1-9","Inventory / drag slots / use quick items"),("RIGHT CLICK SLOT","Rebind a quick-item key"),
-                  ("C / U","Pilot stats & buffs / installed upgrades"),("F1 / ESC","This guide / Settings (pause)"),
-                  ("H / F11","Cheat Control after code / fullscreen"))
+            rows=(("WASD, ARROWS","Move and steer"),("MOUSE, LEFT CLICK","Aim, fire, charge and release"),
+                  ("SHIFT, SPACE","Nitro and invulnerable boost"),("E","Dock, trade, relay or depart station"),
+                  ("B, DRAG, 1-9","Inventory, drag slots, use quick items"),("RIGHT CLICK SLOT","Rebind a quick-item key"),
+                  ("C","Character stats, active effects & upgrades"),("F1, ESC","This guide, Settings (pause)"),
+                  ("H, F11","Cheat Control (after code), fullscreen"))
             for row,(key,text) in enumerate(rows):
-                y=r.y+79+row*39
-                label(surface,key,(r.x+24,y),GOLD,13,False)
-                label(surface,text,(r.x+290,y),WHITE,12,False)
+                y=r.y+79+row*40
+                label(surface,key,(r.x+28,y),GOLD,13,False)
+                label(surface,text,(r.x+295,y),WHITE,12,False)
             return
-        values=(("HP",f"{g.health:.0f}/{g.max_health:.0f}",g.health/g.max_health),
-                ("ARMOR",f"{g.armor:.0f}/{g.armor_value():g}",g.armor/max(1,g.armor_value())),
-                ("ENERGY",f"{g.energy:.0f}/{g.energy_capacity():g}",g.energy/g.energy_capacity()),("SHIELD / LIVES",f"{g.shield}/{g.max_shield} / {g.lives}",1),
-                ("DAMAGE",f"{g.weapon_damage():.1f}",g.weapon_damage()/200),("FIRE RATE",f"{1/g.weapon_delay():.2f}/s",1/g.weapon_delay()/25),
-                ("FLIGHT SPEED",f"{g.move_speed()*(1.35 if g.buffs['speed'] else 1):.0f}",g.move_speed()/400),
-                ("XP PICKUP",f"{g.pickup_radius():g}",g.pickup_radius()/150),
-                ("HP REGEN",f"{g.hp_regen():.1f}/s",g.hp_regen()/10),("ENERGY REGEN",f"{g.energy_recovery_rate():.1f}/s",.36),
-                ("LEVEL / XP",f"{g.level} / {g.xp}/{g.xp_needed}",g.xp/g.xp_needed),("CREDITS",f"{g.wallet():,}",1),
-                ("HP PER KILL",f"{g.stat_override('lifesteal',.4*g.perks.get('lifesteal',0)):.1f}",.2),
-                ("SHIELD RECHARGE",f"{g.stat_override('shield_recharge',SHIPS[g.ship_id].get('shield_recharge',9)):g}s",.5),
-                ("ARMOR BLOCK",f"{min(100,g.armor):.0f}%",min(1,g.armor/100)),("WEAPON RANGE",str(SHIPS[g.ship_id]["range"]),.7))
-        viewport=pygame.Rect(r.x+18,r.y+65,246,280)
-        pygame.draw.rect(surface,(11,31,48),viewport,border_radius=12)
-        pygame.draw.rect(surface,(54,100,121),viewport,1,border_radius=12)
-        center=V(viewport.centerx,viewport.y+128)
-        for radius in (72,101):
-            pygame.draw.circle(surface,(27,67,84),center,radius,1)
-            pygame.draw.arc(surface,SHIPS[g.ship_id]["color"],(center.x-radius,center.y-radius,radius*2,radius*2),
-                            g.menu_time*.5,g.menu_time*.5+1.4,2)
-        draw_ship(surface,center,g.ship_id,-math.pi/2+math.sin(g.menu_time*.65)*.16,1.8,g.menu_time)
-        label(surface,"CURRENT HULL / TIER "+str(SHIPS[g.ship_id]["tier"]),(viewport.centerx,viewport.y+22),GOLD,12)
-        label(surface,SHIPS[g.ship_id]["name"],(viewport.centerx,viewport.bottom-33),SHIPS[g.ship_id]["color"],21)
-        label(surface,f"LEVEL {g.level} / {g.lives} LIVES",(viewport.centerx,viewport.bottom-13),WHITE,11)
-        wrapped(surface,SHIPS[g.ship_id]["description"],(r.x+26,r.y+361),230,MUTED,12,6)
-        label(surface,"SYSTEMS ONLINE",(viewport.centerx,r.bottom-45),CYAN,13)
-        for index,(name,value,fraction) in enumerate(values):
-            color=((105,245,156),(111,173,255),(105,230,255),GOLD)[index%4] if index<4 else CYAN
-            stat_tile(surface,pygame.Rect(r.x+282+index%4*150,r.y+65+index//4*64,142,57),name,value,color,fraction)
-        active=[(k,t) for k,t in g.buffs.items() if t>0]
-        active += [("SERUM "+k,data[0]) for k,data in g.extra["serums"].items()]
-        if g.nitro:active.append(("NITRO x1.75",g.energy/7.333))
-        if g.cloak_time>0:active.append(("CLOAK",g.cloak_time))
-        if g.player_slowed:active.append(("SLOWED",math.inf))
-        if g.invincible>0:active.append(("INVULNERABLE",g.invincible))
-        if g.cheat_enabled and g.god_mode:active.append(("GOD MODE",math.inf))
-        label(surface,"ACTIVE EFFECTS / SERUMS",(r.x+286,r.y+341),GOLD,14,False)
+
+        # --- LEFT COLUMN: Active Effect Icons (top) -> Ship Card -> RPG Core Stats (below) ---
+        left_x, left_w = r.x + 18, 316
+
+        # 1. Active Effects / Serums icons bar directly ABOVE the ship card.
+        active = []
+        buff_colors = {"damage": (255, 165, 82), "rapid": (255, 224, 96), "speed": (96, 242, 160), "invulnerable": (210, 240, 255)}
+        for k, t in g.buffs.items():
+            if t > 0:
+                active.append((k, t, buff_colors.get(k, GOLD)))
+        for k, data in g.extra["serums"].items():
+            active.append(("serum_" + k, data[0], (110, 232, 255)))
+        if g.nitro: active.append(("nitro", g.energy / 7.333, (88, 200, 255)))
+        if g.cloak_time > 0: active.append(("cloak", g.cloak_time, (190, 167, 255)))
+        if getattr(g, "radiation_time", 0) > 0: active.append(("radiation", g.radiation_time, (255, 155, 76)))
+        if getattr(g, "jam_time", 0) > 0: active.append(("emp", g.jam_time, (115, 255, 175)))
+        env = getattr(g, "environment", None)
+        if env is not None and getattr(env, "storm_active", False):
+            storm_colors = {"orbital": (82, 224, 255), "meteor": (255, 185, 100), "plasma_storm": (110, 255, 170),
+                            "solar_flare": (255, 110, 68), "void_warp": (180, 115, 255)}
+            active.append(("emp" if env.storm_kind in ("orbital", "plasma_storm") else "radiation" if env.storm_kind == "solar_flare" else "slow",
+                           env.storm_timer, storm_colors.get(env.storm_kind, GOLD)))
+        if g.player_slowed: active.append(("slow", math.inf, (130, 220, 255)))
+        if g.invincible > 0: active.append(("invulnerable", g.invincible, (190, 240, 255)))
+        if g.cheat_enabled and g.god_mode: active.append(("god", math.inf, GOLD))
+
+        fx_bar = pygame.Rect(left_x, r.y + 52, left_w, 46)
+        pygame.draw.rect(surface, (11, 27, 45), fx_bar, border_radius=8)
+        pygame.draw.rect(surface, (46, 84, 108), fx_bar, 1, border_radius=8)
         if not active:
-            pygame.draw.rect(surface,(17,37,51),(r.x+282,r.y+365,592,85),border_radius=9)
-            label(surface,"NO TEMPORARY EFFECTS",(r.x+578,r.y+408),MUTED,15)
-        for index,(name,left) in enumerate(active):
-            rect=pygame.Rect(r.x+282+index%4*150,r.y+364+index//4*48,142,44)
-            stat_tile(surface,rect,name.upper(),f"{left:.1f}s" if math.isfinite(left) else "ACTIVE",GOLD,min(1,left/50))
-        label(surface,"LIVE BATTLE / ESC SETTINGS TO PAUSE",(r.centerx,r.bottom-20),MUTED,11)
+            label(surface, "NO ACTIVE EFFECTS", fx_bar.center, MUTED, 11)
+        else:
+            for idx, (ekind, left, ecolor) in enumerate(active[:7]):
+                icon_rect = pygame.Rect(fx_bar.x + 6 + idx * 44, fx_bar.y + 5, 38, 36)
+                self.draw_effect_icon(surface, icon_rect, ekind, ecolor)
+                tag = f"{left:.0f}s" if math.isfinite(left) else "ON"
+                label(surface, tag, (icon_rect.centerx, icon_rect.bottom - 7), WHITE, 9)
+
+        # 2. Ship Preview Card.
+        viewport = pygame.Rect(left_x, r.y + 104, left_w, 168)
+        pygame.draw.rect(surface, (11, 31, 48), viewport, border_radius=10)
+        pygame.draw.rect(surface, (54, 100, 121), viewport, 1, border_radius=10)
+        ship = SHIPS[g.ship_id]
+        center = V(viewport.centerx, viewport.y + 82)
+        for radius in (46, 62):
+            pygame.draw.circle(surface, (27, 67, 84), center, radius, 1)
+            pygame.draw.arc(surface, ship["color"], (center.x - radius, center.y - radius, radius * 2, radius * 2),
+                            g.menu_time * .5, g.menu_time * .5 + 1.4, 2)
+        draw_ship(surface, center, g.ship_id, -math.pi / 2 + math.sin(g.menu_time * .65) * .16, 1.35, g.menu_time)
+        lv_str = f"LV {g.level} (MAX)" if g.level >= MAX_LEVEL else f"LV {g.level}"
+        label(surface, f"TIER {ship['tier']}  |  {lv_str} (x{level_scale(g.level):.2f})", (viewport.centerx, viewport.y + 16), GOLD, 11)
+        label(surface, ship["name"], (viewport.centerx, viewport.bottom - 18), ship["color"], 18)
+
+        # 3. RPG-Style Core Stats Sheet directly below the ship card.
+        stats_box = pygame.Rect(left_x, r.y + 278, left_w, r.bottom - (r.y + 278) - 34)
+        pygame.draw.rect(surface, (10, 25, 42), stats_box, border_radius=10)
+        pygame.draw.rect(surface, (44, 82, 104), stats_box, 1, border_radius=10)
+        label(surface, "ATTRIBUTES", (stats_box.x + 12, stats_box.y + 10), CYAN, 12, False)
+        rpg_rows = (
+            ("HP", f"{g.health:.0f}/{g.max_health:.0f}", (96, 242, 160)),
+            ("ARMOR", f"{g.armor:.0f}/{g.armor_value():g}", (100, 175, 255)),
+            ("ENERGY", f"{g.energy:.0f}/{g.energy_capacity():g}", (95, 225, 255)),
+            ("SHIELD", f"{g.shield}/{g.max_shield}", (115, 195, 255)),
+            ("DAMAGE", f"{g.weapon_damage():.1f}", GOLD),
+            ("FIRE RATE", f"{1/g.weapon_delay():.2f}/s", GOLD),
+            ("SPEED", f"{g.move_speed()*(1.35 if g.buffs['speed'] else 1):.0f}", CYAN),
+            ("BLOCK", f"{min(100, g.armor):.0f}%", CYAN),
+            ("HP REGEN", f"{g.hp_regen():.1f}/s", (120, 240, 170)),
+            ("E-REGEN", f"{g.energy_recovery_rate():.1f}/s", (110, 215, 245)),
+            ("LIFESTEAL", f"{g.stat_override('lifesteal', .4*g.perks.get('lifesteal', 0)):.1f}", (255, 130, 165)),
+            ("PICKUP", f"{g.pickup_radius():g}", WHITE),
+            ("LIVES", f"{g.lives}/3", WHITE),
+            ("CREDITS", f"{g.wallet():,}", GOLD),
+        )
+        col_w = (stats_box.width - 24) // 2
+        for idx, (sname, sval, scolor) in enumerate(rpg_rows):
+            col = idx % 2
+            row = idx // 2
+            rx = stats_box.x + 12 + col * (col_w + 4)
+            ry = stats_box.y + 32 + row * 29
+            row_rect = pygame.Rect(rx, ry, col_w - 4, 24)
+            pygame.draw.rect(surface, (16, 35, 54), row_rect, border_radius=4)
+            label(surface, sname, (row_rect.x + 6, row_rect.y + 5), MUTED, 10, False)
+            val_img = content_font(11).render(str(sval), True, scolor)
+            surface.blit(val_img, (row_rect.right - val_img.get_width() - 6, row_rect.y + 5))
+
+        # --- RIGHT COLUMN: Installed Upgrades ---
+        right_x = left_x + left_w + 16
+        right_w = r.right - right_x - 18
+        upg_panel = pygame.Rect(right_x, r.y + 52, right_w, r.bottom - (r.y + 52) - 34)
+        pygame.draw.rect(surface, (10, 25, 42), upg_panel, border_radius=10)
+        pygame.draw.rect(surface, (44, 82, 104), upg_panel, 1, border_radius=10)
+        installed = [k for k in UPGRADES if g.perks.get(k, 0) > 0]
+        pages = max(1, math.ceil(len(installed) / 8))
+        self.upgrades_page = max(0, min(pages - 1, self.upgrades_page))
+        total_ranks = sum(g.perks.get(k, 0) for k in installed)
+        label(surface, f"INSTALLED UPGRADES ({len(installed)} SYSTEMS, {total_ranks} RANKS)",
+              (upg_panel.x + 14, upg_panel.y + 12), GOLD, 13, False)
+        # Page buttons
+        prev_r = pygame.Rect(r.right - 136, r.y + 54, 28, 24)
+        next_r = pygame.Rect(r.right - 54, r.y + 54, 28, 24)
+        for btn, sym in ((prev_r, "<"), (next_r, ">")):
+            pygame.draw.rect(surface, (20, 42, 64), btn, border_radius=4)
+            pygame.draw.rect(surface, CYAN, btn, 1, border_radius=4)
+            label(surface, sym, btn.center, WHITE, 12)
+        label(surface, f"{self.upgrades_page + 1}/{pages}", (r.right - 81, r.y + 66), GOLD, 11)
+
+        visible = installed[self.upgrades_page * 8:self.upgrades_page * 8 + 8]
+        mouse = g.mouse_position()
+        hovered_key = None
+        card_w = (upg_panel.width - 36) // 2
+        card_h = 84
+        for idx, key in enumerate(visible):
+            perk = UPGRADES[key]
+            rank = g.perks[key]
+            color = perk["color"]
+            cx = upg_panel.x + 12 + (idx % 2) * (card_w + 12)
+            cy = upg_panel.y + 42 + (idx // 2) * (card_h + 10)
+            card = pygame.Rect(cx, cy, card_w, card_h)
+            hover = card.collidepoint(mouse)
+            if hover:
+                hovered_key = key
+            pygame.draw.rect(surface, (20, 44, 66) if hover else (14, 31, 49), card, border_radius=8)
+            pygame.draw.rect(surface, WHITE if hover else color, card, 2 if hover else 1, border_radius=8)
+            g.icons.draw(surface, "upgrades", key, (card.x + 34, card.centery), 52)
+            label(surface, perk["name"], (card.x + 68, card.y + 10), WHITE, 12, False)
+            rank_txt = f"RANK {rank}/{perk['limit']}" + (" (MAX)" if rank == perk["limit"] else "")
+            label(surface, rank_txt, (card.x + 68, card.y + 30), GOLD if rank == perk["limit"] else color, 10, False)
+            for pip in range(perk["limit"]):
+                pygame.draw.rect(surface, color if pip < rank else (39, 55, 73), (card.x + 68 + pip * 16, card.y + 52, 12, 5))
+        if not installed:
+            label(surface, "NO UPGRADES INSTALLED", (upg_panel.centerx, upg_panel.y + 190), MUTED, 18)
+            label(surface, "Gain XP levels to install system upgrades.", (upg_panel.centerx, upg_panel.y + 224), MUTED, 12)
+
+        # Hover detail strip at bottom of right panel.
+        detail_rect = pygame.Rect(upg_panel.x + 12, upg_panel.bottom - 56, upg_panel.width - 24, 46)
+        pygame.draw.rect(surface, (13, 28, 46), detail_rect, border_radius=6)
+        pygame.draw.rect(surface, (36, 68, 90), detail_rect, 1, border_radius=6)
+        if hovered_key:
+            perk = UPGRADES[hovered_key]
+            label(surface, f"{perk['name']}: {perk['text']}", (detail_rect.x + 10, detail_rect.y + 15), WHITE, 11, False)
+        else:
+            label(surface, "Hover an upgrade card for details. Scroll or use < > for more pages.",
+                  (detail_rect.x + 10, detail_rect.y + 15), MUTED, 11, False)
+        label(surface, "LIVE BATTLE - ESC: SETTINGS TO PAUSE", (r.centerx, r.bottom - 17), MUTED, 11)

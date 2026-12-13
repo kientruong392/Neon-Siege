@@ -7,7 +7,7 @@ from game.rendering.environment_art import ART
 V = pygame.Vector2
 COLORS = {"mine": (255,95,110), "barrel": (255,194,99), "relay": (101,227,255),
           "tesla": (101,196,255), "meteor": (255,185,104), "spore": (112,248,164),
-          "ion": (115,228,245), "plasma": (255,117,88), "flame": (255,175,82),
+          "ion": (105,245,145), "plasma": (255,117,88), "flame": (255,175,82),
           "gravity": (182,127,255), "stasis": (155,177,255)}
 THEMES = (("mine","tesla"),("mine","meteor"),("spore","ion"),("plasma","flame"),("gravity","stasis"))
 
@@ -32,7 +32,7 @@ class SpaceDevice:
             from game.rendering.effects import draw_neon_halo
             draw_neon_halo(surface,point,self.color,48,110)
             t=self.age
-            dark=(13,25,43)
+            dark=(13,30,22) if self.kind in ("spore","ion") else (13,25,43)
             kind=self.kind
             if kind in ("tesla","ion"):
                 for sign in (-1,1):
@@ -98,7 +98,7 @@ class SpaceDevices:
             devices = []
             # Few early hazards, ramping independently within each chapter.
             number=game.stage.number
-            hazards=int(rng.random()<.12+.075*(number-1))+int(number>=6 and rng.random()<(number-5)*.12)
+            hazards=int(rng.random()<.12+.038*(number-1))+int(number>=6 and rng.random()<(number-5)*.04)
             for slot in range(hazards+1):
                 anchor = V(key[0] * 512 + rng.randint(50, 462), key[1] * 512 + rng.randint(50, 462))
                 if (anchor - arena.origin).length_squared() < (470 if game.stage.boss else 150) ** 2:
@@ -189,7 +189,9 @@ class SpaceDevices:
                         game.danger_zones.append(DangerZone(device.pos,12,warning=1.1,duration=.35,end=device.pos+direction,color=device.color))
                     else:
                         point = game.player.copy() if device.kind=="meteor" else device.pos
-                        game.danger_zones.append(DangerZone(point,70 if device.kind=="meteor" else 85,warning=1.1,duration=.5,color=device.color))
+                        kind={"gravity":"blackhole","stasis":"stasis","plasma":"heat"}.get(device.kind,"blast")
+                        game.danger_zones.append(DangerZone(point,170 if kind=="blackhole" else 70 if device.kind=="meteor" else 85,
+                                                          warning=1.1,duration=2.2 if kind!="blast" else .5,color=device.color,kind=kind))
 
     def movement_scale(self, position):
         return .58 if any(d.kind in ("spore","ion","stasis","gravity") and not d.used

@@ -117,9 +117,28 @@ def build(name):
         music.mkdir()
         for path in prepare_music(checked_path(deployment / ".music-cache", deployment)):
             shutil.copy2(path, music / path.name)
+        icon_args = []
+        try:
+            import io, struct, pygame
+            os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
+            pygame.init()
+            from game.core.game import _build_tempest_icon
+            ico_surface = _build_tempest_icon(64)
+            buf = io.BytesIO()
+            pygame.image.save(ico_surface, buf, "tempest.png")
+            png_bytes = buf.getvalue()
+            ico_path = work / "tempest.ico"
+            ico_path.write_bytes(struct.pack("<HHH", 0, 1, 1)
+                                 + struct.pack("<BBBBHHII", 64, 64, 0, 0, 1, 32, len(png_bytes), 22)
+                                 + png_bytes)
+            icon_args = ["--icon", str(ico_path)]
+            pygame.quit()
+        except Exception:
+            pass
         command = [
             sys.executable, "-m", "PyInstaller", "--onedir", "--windowed",
             "--noconfirm", "--clean", "--noupx", "--name", name,
+            *icon_args,
             "--distpath", str(work / "dist"), "--workpath", str(work / "work"),
             "--specpath", str(work), "--add-data", f"{ROOT / 'assets'}:assets",
             "--add-data", f"{ROOT / 'data' / 'definitions'}:data/definitions",

@@ -223,10 +223,10 @@ class CardPanels:
             risk = self.game.cargo.get(key, 0)
             purpose = {"chassis": "Armored frame and structural plates", "weapon": "Primary weapon assembly",
                        "core": "Power reactor and energy couplings"}[kind]
-            return (f"{SHIPS[ship]['name']} / {PART_NAMES[kind]}",
+            return (f"{SHIPS[ship]['name']}: {PART_NAMES[kind]}",
                     f"{purpose}. Secured: {safe}; carried at risk: {risk}. Unlock needs 1 frame, 1 weapon and 1 core for this hull.")
         perk, rank = UPGRADES[key], self.game.perks.get(key, 0)
-        return f"{perk['name']} / RANK {rank}/{perk['limit']}", perk["text"]
+        return f"{perk['name']}: RANK {rank}/{perk['limit']}", perk["text"]
 
     def draw(self, surface):
         if not self.game.info_panel:
@@ -241,7 +241,7 @@ class CardPanels:
         pygame.draw.rect(surface, (54, 126, 149), rect, 2, border_radius=13)
         self.game.icons.draw(surface, "utility" if inventory else "upgrades",
                              "cargo" if inventory else "damage", (rect.x + 28, rect.y + 21), 28)
-        self.label(surface, "CARGO / B" if inventory else "SYSTEMS / U", self.heading, CYAN,
+        self.label(surface, "B: CARGO" if inventory else "U: SYSTEMS", self.heading, CYAN,
                    pos=(rect.x + 49, rect.y + 9))
         if inventory:
             self.game.icons.draw(surface, "utility", "credits", (rect.right - 174, rect.y + 21), 22)
@@ -260,9 +260,9 @@ class CardPanels:
                    center=(rect.right - 64, rect.y + 55))
         self.chip(surface, controls["close"], "X", MUTED)
         if inventory:
-            status = f"BANK {self.game.profile['parts']} / RUN +{self.game.currency} / BANK USED {self.game.spent}  |  S: SAFE / R: RISK"
+            status = f"BANK: {self.game.profile['parts']}  RUN: +{self.game.currency}  USED: {self.game.spent}  |  S: SAFE  R: RISK"
         else:
-            status = "RANK PIPS / GOLD = MAX  |  WHEEL OR PGUP/DN  |  LIVE - ESC TO PAUSE"
+            status = "GOLD PIPS: MAX  |  WHEEL OR PGUP-DN  |  ESC: PAUSE"
         self.label(surface, status, self.micro, MUTED, pos=(rect.x + 19, rect.y + 71))
         mouse = self.game.mouse_position()
         hovered = None
@@ -298,8 +298,8 @@ class CardPanels:
         surface.blit(shade, (0, 0))
         pygame.draw.rect(surface, (8, 19, 35), rect, border_radius=14)
         pygame.draw.rect(surface, (77, 174, 202), rect, 2, border_radius=14)
-        self.label(surface, "INSTALLED SYSTEMS / U", self.heading, CYAN, pos=(rect.x+22, rect.y+18))
-        self.label(surface, f"{len(self.entries())} SYSTEMS / {sum(self.game.perks.values())} TOTAL RANKS",
+        self.label(surface, "U: INSTALLED SYSTEMS", self.heading, CYAN, pos=(rect.x+22, rect.y+18))
+        self.label(surface, f"{len(self.entries())} SYSTEMS - {sum(self.game.perks.values())} TOTAL RANKS",
                    self.detail, GOLD, pos=(rect.x+22,rect.y+52))
         controls = self.controls(rect)
         for key, label in (("close","X"),("previous","<"),("next",">")):
@@ -317,7 +317,7 @@ class CardPanels:
             pygame.draw.rect(surface,WHITE if hover else color,card,2,border_radius=8)
             self.game.icons.draw(surface,"upgrades",key,(card.x+38,card.centery),62)
             self.label(surface,perk["name"],self.detail,WHITE,pos=(card.x+78,card.y+10))
-            self.label(surface,f"RANK {rank}/{perk['limit']}" + (" / MAX" if rank==perk["limit"] else ""),
+            self.label(surface,f"RANK {rank}/{perk['limit']}" + (" (MAX)" if rank==perk["limit"] else ""),
                        self.small,GOLD if rank==perk["limit"] else color,pos=(card.x+78,card.y+30))
             for pip in range(perk["limit"]):
                 pygame.draw.rect(surface,color if pip<rank else (39,55,73),(card.x+78+pip*18,card.y+56,13,5))
@@ -332,7 +332,7 @@ class CardPanels:
             self.label(surface,title,self.detail,WHITE,pos=(rect.x+22,rect.bottom-73))
             self.wrap(surface,description,self.detail,MUTED,pygame.Rect(rect.x+22,rect.bottom-49,rect.width-44,30),2)
         else:
-            self.label(surface,"ONLY YOUR CHOSEN UPGRADES / WHEEL OR PGUP-DN TO CHANGE PAGE",
+            self.label(surface,"WHEEL OR PGUP-DN TO CHANGE PAGE",
                        self.small,MUTED,pos=(rect.x+22,rect.bottom-60))
-        self.label(surface,"LIVE BATTLE / U CLOSE / ESC SETTINGS TO PAUSE",self.small,GOLD,
+        self.label(surface,"U: CLOSE   ESC: SETTINGS TO PAUSE",self.small,GOLD,
                    center=(rect.centerx,rect.bottom-15))

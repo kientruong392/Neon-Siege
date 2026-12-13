@@ -1,12 +1,12 @@
 {
-  "volume": 0.3242424242424242,
-  "game_volume": 0.6060606060606061,
+  "volume": 0.5242424242424243,
+  "game_volume": 0.5878787878787879,
   "music_volume": 0.4818181818181818,
   "resolution": [
-    1536,
-    793
+    1888,
+    974
   ],
-  "fullscreen": false,
-  "borderless": false,
+  "fullscreen": true,
+  "borderless": true,
   "game_speed": 1.0
 }

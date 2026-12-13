@@ -1,6 +1,7 @@
 """Versioned JSON saves. Never execute data read from a save file."""
 
 from datetime import datetime, timedelta, timezone
+import copy
 import json
 import hashlib
 import math
@@ -9,7 +10,7 @@ from pathlib import Path
 import random
 import tempfile
 
-VERSION = 13
+VERSION = 14
 MAX_FILE_BYTES = 2_000_000
 RUN_MODES = {"playing", "evolution", "upgrade", "rest"}
 
@@ -26,6 +27,7 @@ GAME_FIELDS = {
     "missile_timer": "number", "charge_time": "number",
     "prism_heat": "number", "prism_idle": "number", "prism_lock": "number",
     "tempest_shots": "int",
+    "radiation_time": "number", "jam_time": "number",
 }
 ENEMY_FIELDS = {
     "kind": "string", "pos": "vector", "hp": "number", "max_hp": "number",
@@ -34,6 +36,7 @@ ENEMY_FIELDS = {
     "age": "number", "cooldown": "number", "charge_time": "number",
     "locked_direction": "vector", "warning": "bool", "protected": "bool", "armed": "bool",
     "tempest_hits": "int", "stun_time": "number", "slow_time": "number",
+    "armor_hp": "number", "max_armor": "number", "state_time": "number", "teleport_target": "vector",
 }
 BULLET_FIELDS = {
     "pos": "vector", "vel": "vector", "life": "number", "radius": "number",
@@ -43,12 +46,13 @@ BULLET_FIELDS = {
     "source": "string", "aim_target": "optional_vector", "frost": "bool",
 }
 HOSTILE_FIELDS = {"pos": "vector", "vel": "vector", "life": "number", "radius": "number",
-                  "color": "color", "damage": "number", "hold_time": "number"}
+                  "color": "color", "damage": "number", "hold_time": "number",
+                  "turn_rate": "number", "status": "string"}
 ZONE_FIELDS = {"pos": "vector", "end": "optional_vector", "radius": "number",
                "warning": "number", "duration": "number", "age": "number", "color": "color", "kind": "string"}
 MEDKIT_FIELDS = {"pos": "vector", "life": "number", "phase": "number", "vel": "vector"}
 BOSS_FIELDS = {
-    "chapter": "int", "hp": "number", "max_hp": "int", "pos": "vector", "age": "number",
+    "chapter": "int", "rank": "int", "hp": "number", "max_hp": "int", "pos": "vector", "age": "number",
     "skill_index": "int", "skill": "string", "skill_time": "number", "skill_duration": "number",
     "shot_timer": "number", "shots": "int", "cycles": "int", "locked_target": "vector",
     "dash_direction": "vector", "enraged": "bool", "phase2": "bool", "phase_timer": "number",
@@ -121,16 +125,16 @@ def validate(data, ships, enemy_types, levels, evolution_levels):
     index = run["stage_index"]
     mode = data.get("mode")
     if (type(data.get("chapter_restart", False)) is not bool
-            or data.get("chapter_restart") and (index % 10 or run["stage_cleared"] or mode == "rest")):
+            or data.get("chapter_restart") and (index % 20 or run["stage_cleared"] or mode == "rest")):
         raise SaveError("Invalid chapter redeployment checkpoint.")
     if not isinstance(mode, str) or mode not in RUN_MODES or not 0 <= index < len(levels) or run["ship_id"] not in ships:
         raise SaveError("Invalid campaign progress.")
     from game.persistence.expansion_state import validate as validate_extras
-    from game.entities.content import tuned_value
+    from game.entities.content import tuned_value, apply_level_scale
     extras = validate_extras(data.get("extras"))
     ship = dict(ships[run["ship_id"]])
     for stat in ("max_health", "armor"):
-        ship[stat] = tuned_value(ship, stat, extras["forge"])
+        ship[stat] = apply_level_scale(stat, tuned_value(ship, stat, extras["forge"]), run["level"])
     if not 0 <= run["tempest_shots"] <= 50:
         raise SaveError("Invalid Tempest firing charge.")
     for field, limit in (("prism_heat", 20), ("prism_idle", 5), ("prism_lock", 5)):
@@ -160,7 +164,8 @@ def validate(data, ships, enemy_types, levels, evolution_levels):
             or (mode == "rest" and not run["stage_cleared"])
             or run["completed_levels"] >= len(levels)
             or run["intermission_timer"] < 0 or run["shield_charge"] < 0
-            or run["score"] < 0 or run["total_kills"] < 0 or not 0 <= run["bosses_defeated"] <= 5):
+            or run["score"] < 0 or run["total_kills"] < 0 or not 0 <= run["bosses_defeated"] <= 10
+            or not 0 <= run["radiation_time"] <= 4 or not 0 <= run["jam_time"] <= .3):
         raise SaveError("Inconsistent campaign state.")
     if (run["cheat_enabled"] and not run["cheat_unlocked"] or not 0 <= run["cheat_damage"] <= 100000
             or not 0 <= run["cheat_rate"] <= 60 or not 0 <= run["cheat_health"] <= 100000
@@ -225,7 +230,7 @@ def validate(data, ships, enemy_types, levels, evolution_levels):
             check_record(record, fields)
             if name == "medkits" and sum(part ** 2 for part in record["vel"]) > 64 ** 2:
                 raise SaveError("Invalid medkit drift velocity.")
-            if "radius" in record and not 0 < record["radius"] <= 250:
+            if "radius" in record and not 0 < record["radius"] <= (1200 if name=="danger_zones" else 250):
                 raise SaveError("Invalid combat entity size.")
             if name == "bullets" and (record["kind"] not in ("plasma", "missile", "charged")
                                        or not 0 <= record["blast_radius"] <= 310
@@ -236,10 +241,13 @@ def validate(data, ships, enemy_types, levels, evolution_levels):
                         or not 0 <= record["slow_time"] <= 2.5):
                     raise SaveError("Invalid hostile stun state.")
                 if (record["kind"] not in enemy_types or record["chapter"] != stage.chapter
-                        or not 0 < record["hp"] <= record["max_hp"] <= 20000):
+                        or not 0 < record["hp"] <= record["max_hp"] <= 40000
+                        or not 0 <= record["armor_hp"] <= record["max_armor"] <= 10000
+                        or not 0 <= record["state_time"] <= 10):
                     raise SaveError("Invalid hostile state.")
             if name == "danger_zones":
-                if record["kind"] not in ("blast", "portal", "blackhole", "stasis"):
+                if record["kind"] not in ("blast", "portal", "blackhole", "stasis", "repulsor",
+                                          "emp", "heat", "radiation", "shockwave"):
                     raise SaveError("Invalid spatial hazard.")
                 if record["warning"] < 0 or record["duration"] <= 0 or record["age"] < 0:
                     raise SaveError("Invalid attack warning.")
@@ -247,6 +255,9 @@ def validate(data, ships, enemy_types, levels, evolution_levels):
                     raise SaveError("Invalid beam path.")
             if name == "hostile_bullets" and not 0 <= record["hold_time"] <= 3:
                 raise SaveError("Invalid stopped projectile.")
+            if name == "hostile_bullets" and (not -180 <= record["turn_rate"] <= 180
+                                               or record["status"] not in ("", "radiation")):
+                raise SaveError("Invalid hostile projectile behavior.")
     hit_lists = data.get("bullet_hits")
     if not isinstance(hit_lists, list) or len(hit_lists) != len(data["bullets"]):
         raise SaveError("Invalid projectile history.")
@@ -257,9 +268,10 @@ def validate(data, ships, enemy_types, levels, evolution_levels):
     boss = data.get("boss")
     if stage.boss:
         check_record(boss, BOSS_FIELDS)
-        skills = ("fan", "rings", "beam", "charge", "mines", "spiral", "cross", "summon", "artillery", "wall",
-                  "rift_portals", "black_hole", "time_stop", "rift_collapse")
-        if (boss["chapter"] != stage.chapter or not 0 <= boss["hp"] <= boss["max_hp"]
+        from game.entities.campaign import CHAPTERS
+        skills = CHAPTERS[stage.chapter]["bosses"][stage.boss_rank-1]["skills"]
+        if (boss["chapter"] != stage.chapter or boss["rank"] != stage.boss_rank
+                or stage.boss_rank==1 and boss["phase2"] or not 0 <= boss["hp"] <= boss["max_hp"]
                 or boss["max_hp"] <= 0 or boss["skill"] not in ("",) + skills
                 or not -1 <= boss["skill_index"] <= 4
                 or boss["skill_duration"] <= 0 or not 0 <= boss["phase_timer"] <= 5
@@ -281,6 +293,49 @@ def validate(data, ships, enemy_types, levels, evolution_levels):
 
 def migrate(data, ships, enemy_types):
     """Upgrade prior streaming saves; legacy fixed arenas import as checkpoints."""
+    if isinstance(data,dict) and data.get("version")==13:
+        if data.get("ended"):
+            return dict(data,version=VERSION)
+        from game.core.campaign_rules import legacy_index, bosses_before
+        from game.entities.campaign import CHAPTERS, MINIBOSS_TYPES
+        run=data.get("run")
+        if not isinstance(run,dict) or type(run.get("stage_index")) is not int or not 0<=run["stage_index"]<50:
+            raise SaveError("Invalid legacy campaign coordinates.")
+        result=copy.deepcopy(data)
+        result["version"]=VERSION
+        run=result["run"]
+        index=legacy_index(run["stage_index"])
+        run.update(stage_index=index,completed_levels=index+int(run["stage_cleared"]),
+                   bosses_defeated=bosses_before(index+int(run["stage_cleared"])),
+                   radiation_time=0.0,jam_time=0.0)
+        aliases={"warden":"tank","burst_scout":"drone","orbit_fighter":"crawler","rail_sniper":"mining",
+                 "mine_layer":"bomber","frost_weaver":"eel","flame_sweeper":"flare","pulse_medic":"repair",
+                 "rift_sniper":"jumper","boomerang":"wisp"}
+        for chapter, roster in MINIBOSS_TYPES.items():
+            for old in range(3):
+                aliases[f"mini_{chapter}_{old}"]=roster[old%2]
+        def translate(kind):
+            return aliases.get(kind,kind)
+        for key in ("seen_enemies","pending_intel"):
+            result[key]=list(dict.fromkeys(translate(kind) for kind in result.get(key,[])
+                                          if translate(kind) in enemy_types))
+        for actor in result.get("enemies",[]):
+            actor["kind"]=translate(actor["kind"])
+            if actor["kind"] not in enemy_types:
+                raise SaveError("Unknown legacy hostile.")
+            armor=enemy_types[actor["kind"]].get("armor",0)
+            actor.update(armor_hp=float(armor),max_armor=float(armor),state_time=0.0,teleport_target=list(actor["pos"]))
+        for shot in result.get("hostile_bullets",[]):
+            shot.update(turn_rate=0.0,status="")
+        boss=result.get("boss")
+        if boss is not None:
+            definition=CHAPTERS[index//20]["bosses"][1]
+            fraction=boss["hp"]/max(1,boss["max_hp"])
+            boss.update(rank=2,hp=definition["hp"]*fraction,max_hp=definition["hp"],
+                        skill="",skill_index=-1,skill_time=0.0,skill_duration=1.5,phase2=False,
+                        enraged=False,phase_timer=1.0)
+        result["campaign_migrated"]=True
+        return result
     if isinstance(data,dict) and data.get("version")==12:
         if data.get("ended"):
             return dict(data,version=VERSION)
@@ -300,9 +355,9 @@ def migrate(data, ships, enemy_types):
             old_max=round(old_hulls[key]*(1+.06*ranks.get("chassis",0)))+bonus
             new_max=tuned_value(ships[key],"max_health",ranks)+bonus
             run["health"]=max(1,min(new_max,run["health"]/old_max*new_max))
-        converted=dict(data,version=VERSION,extras=extras,run=run)
+        converted=dict(data,version=13,extras=extras,run=run)
         converted["enemies"]=[dict(record,elite=False) for record in data.get("enemies",[])]
-        return converted
+        return migrate(converted,ships,enemy_types)
     if isinstance(data, dict) and data.get("version") == 11:
         if data.get("ended"):
             return dict(data, version=VERSION)
@@ -441,7 +496,8 @@ def migrate(data, ships, enemy_types):
         raise SaveError("Invalid legacy save.")
     # Build a fresh record rather than mutating the original file or its data.
     added = {"cheat_unlocked", "cheat_enabled", "cheat_damage", "cheat_rate", "cheat_health",
-             "world_seed", "world_origin", "missile_timer", "charge_time", "prism_heat", "prism_idle", "prism_lock", "tempest_shots"}
+             "world_seed", "world_origin", "missile_timer", "charge_time", "prism_heat", "prism_idle", "prism_lock", "tempest_shots",
+             "radiation_time", "jam_time"}
     original_fields = {key: kind for key, kind in GAME_FIELDS.items() if key not in added}
     check_record(old, original_fields)
     run = dict(old)

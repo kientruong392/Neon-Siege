@@ -21,7 +21,8 @@ def main(argv=None):
         return 1
     print(f"Valid content: {len(tables['ships']['ships'])} ships, "
           f"{len(tables['enemies']['enemies'])} enemy types (including minibosses), "
-          f"{len(tables['campaign']['chapters'])} chapters, "
+          f"{len(tables['campaign']['chapters'])} chapters / {len(tables['campaign']['levels'])} levels / "
+          f"{sum(len(chapter['bosses']) for chapter in tables['campaign']['chapters'])} bosses, "
           f"{len(tables['upgrades']['upgrades'])} upgrades, {len(tables['items']['items'])} items.")
     return 0
 

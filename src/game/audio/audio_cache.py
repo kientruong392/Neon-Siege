@@ -164,9 +164,11 @@ class ScoreCache:
 
 
 def worker_main(arguments):
+    from game.audio.soundtrack import SCORES
     rate, channels, theme, index, output = arguments
     rate, channels, index = int(rate), int(channels), int(index)
-    if rate not in range(8000, 192001) or channels not in (1, 2) or theme not in ("battle", "boss") or index not in range(5):
+    if (rate not in range(8000, 192001) or channels not in (1, 2)
+            or theme not in ("battle", "boss", "salvage") or not 0 <= index < len(SCORES[theme])):
         raise ValueError("Invalid score request")
     render_score(output, rate, channels, theme, index)
     return 0
@@ -174,6 +176,7 @@ def worker_main(arguments):
 
 def prepare_music(directory, rate=22050, channels=1):
     """Build-time baking; packaged first launch needs no music synthesis."""
+    from game.audio.soundtrack import SCORES
     directory = Path(directory)
     paths = []
     for index in range(5):
@@ -182,6 +185,11 @@ def prepare_music(directory, rate=22050, channels=1):
             print(f"Preparing music: {theme} / chapter {index + 1}", flush=True)
             render_score(path, rate, channels, theme, index)
             paths.append(path)
+    for index in range(len(SCORES["salvage"])):
+        path = directory / score_filename(rate, channels, "salvage", index)
+        print("Preparing music: golden salvage", flush=True)
+        render_score(path, rate, channels, "salvage", index)
+        paths.append(path)
     return paths
 
 

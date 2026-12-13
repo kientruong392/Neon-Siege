@@ -155,7 +155,7 @@
     },
     "tempest": {
       "name": "TEMPEST X",
-      "title": "50 hits charge a 3s stun / double damage against any stunned foe",
+      "title": "50 hits charge a 3s stun; double damage against any stunned foe",
       "tier": 2,
       "branch": "single",
       "color": [
@@ -175,7 +175,7 @@
       "pierce": 0,
       "mode": "projectile",
       "range": 760,
-      "description": "50 hits charge a 3s stun / double damage against any stunned foe",
+      "description": "50 hits charge a 3s stun; double damage against any stunned foe",
       "parallel": false,
       "blast_radius": 0,
       "missiles": false,
@@ -190,7 +190,7 @@
     },
     "prism": {
       "name": "PRISM RAY",
-      "title": "Fading beam / heat cools at 2x use rate / overheat delays recovery 2s",
+      "title": "Fading beam; heat cools at 2x use rate; overheat delays recovery 2s",
       "tier": 2,
       "branch": "single",
       "color": [
@@ -210,7 +210,7 @@
       "pierce": 0,
       "mode": "laser",
       "range": 760,
-      "description": "Fading beam / heat cools at 2x use rate / overheat delays recovery 2s",
+      "description": "Fading beam; heat cools at 2x use rate; overheat delays recovery 2s",
       "parallel": false,
       "blast_radius": 0,
       "missiles": false,
@@ -258,7 +258,7 @@
     },
     "lance": {
       "name": "LANCE NOVA",
-      "title": "4.5s charge / heavy movement penalty / first-impact detonation",
+      "title": "4.5s charge; heavy movement penalty; first-impact detonation",
       "tier": 2,
       "branch": "twin",
       "color": [
@@ -278,7 +278,7 @@
       "pierce": 0,
       "mode": "charge",
       "range": 760,
-      "description": "4.5s charge / heavy movement penalty / first-impact detonation",
+      "description": "4.5s charge; heavy movement penalty; first-impact detonation",
       "parallel": false,
       "blast_radius": 310,
       "missiles": false,
@@ -322,7 +322,7 @@
     },
     "nova": {
       "name": "NOVA BLOOM",
-      "title": "Chain blasts hit up to 3 foes / 10% chance of a healing flower",
+      "title": "Chain blasts hit up to 3 foes; 10% chance of a healing flower",
       "tier": 2,
       "branch": "spread",
       "color": [
@@ -342,7 +342,7 @@
       "pierce": 0,
       "mode": "projectile",
       "range": 760,
-      "description": "Chain blasts hit up to 3 foes / 10% chance of a healing flower",
+      "description": "Chain blasts hit up to 3 foes; 10% chance of a healing flower",
       "parallel": false,
       "blast_radius": 78,
       "missiles": false,
@@ -353,7 +353,7 @@
     },
     "reaper": {
       "name": "REAPER",
-      "title": "Release: each blood mark heals 10% current damage + 2% missing HP / no heal cap / stored blood grants up to +50% damage",
+      "title": "Release: each blood mark heals 10% current damage + 2% missing HP; no heal cap; stored blood grants up to +50% damage",
       "tier": 2,
       "branch": "melee",
       "color": [
@@ -373,7 +373,7 @@
       "pierce": 0,
       "mode": "fan",
       "range": 760,
-      "description": "Release: each blood mark heals 10% current damage + 2% missing HP / no heal cap / stored blood grants up to +50% damage",
+      "description": "Release: each blood mark heals 10% current damage + 2% missing HP; no heal cap; stored blood grants up to +50% damage",
       "parallel": false,
       "blast_radius": 0,
       "missiles": false,
@@ -390,7 +390,7 @@
     },
     "aegis": {
       "name": "AEGIS PRIME",
-      "title": "1s full charge / 5s recovery / thrust hits refund 0.5s / enemy dash hit restores 10-50 energy by charged range, once per dash",
+      "title": "1s full charge; 5s recovery; thrust hits refund 0.5s; enemy dash hit restores 10-50 energy by charged range, once per dash",
       "tier": 2,
       "branch": "melee",
       "color": [
@@ -410,7 +410,7 @@
       "pierce": 0,
       "mode": "dash",
       "range": 760,
-      "description": "1s full charge / 5s recovery / thrust hits refund 0.5s / enemy dash hit restores 10-50 energy by charged range, once per dash",
+      "description": "1s full charge; 5s recovery; thrust hits refund 0.5s; enemy dash hit restores 10-50 energy by charged range, once per dash",
       "parallel": false,
       "blast_radius": 0,
       "missiles": false,

@@ -23,6 +23,23 @@ def tuning_ranks(ship, ranks):
     return {kind: min(limit, rank) for kind, rank in (ranks or {}).items()}
 
 
+def level_scale(level, max_level=25):
+    """Linearly scale ship stats from 1.0x at level 1 to 2.0x at max level."""
+    clamped = max(1, min(max_level, int(level)))
+    return 1.0 + (clamped - 1) / max(1, max_level - 1)
+
+
+def apply_level_scale(stat, value, level):
+    scale = level_scale(level)
+    if stat in ("max_health", "armor"):
+        return round(value * scale)
+    if stat in ("damage", "move_speed", "energy_regen"):
+        return value * scale
+    if stat == "fire_delay":
+        return value / scale
+    return value
+
+
 def tuned_value(ship, stat, ranks):
     ranks = ranks or {}
     factors = {"max_health": ("chassis", .06), "armor": ("chassis", .05),

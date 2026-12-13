@@ -2,682 +2,846 @@
   "schema_version": 1,
   "enemies": {
     "drone": {
-      "name": "SEEKER DRONE",
-      "color": [
-        255,
-        82,
-        155
-      ],
+      "name": "Patrol Drone",
+      "chapter": 0,
       "radius": 16,
-      "hp": 2,
-      "speed": 96,
-      "xp": 12,
-      "value": 15,
+      "hp": 5,
+      "speed": 150,
+      "xp": 14,
+      "value": 22,
       "sides": 5,
+      "attack": "patrol",
+      "damage": 15,
+      "range": 240,
+      "period": 2.8,
+      "color": [
+        101,
+        215,
+        255
+      ],
       "intel": [
-        "Tracks your position and closes in directly.",
-        "Keep moving and use cover to break up the swarm."
+        "Patrols in arcs, then pursues. Change direction to break its approach."
       ]
     },
     "runner": {
-      "name": "RAZOR RUNNER",
-      "color": [
-        255,
-        176,
-        85
-      ],
+      "name": "Runner",
+      "chapter": 0,
       "radius": 12,
-      "hp": 1,
-      "speed": 173,
-      "xp": 17,
+      "hp": 3,
+      "speed": 205,
+      "xp": 12,
       "value": 20,
-      "sides": 4,
-      "intel": [
-        "A fast, fragile interceptor that flanks in a zigzag.",
-        "Clear runners first before the slower enemies surround you."
-      ]
-    },
-    "tank": {
-      "name": "IRONCLAD",
+      "sides": 3,
+      "attack": "runner",
+      "damage": 12,
+      "range": 90,
+      "period": 2.2,
       "color": [
-        169,
-        105,
+        101,
+        215,
         255
       ],
-      "radius": 23,
-      "hp": 6,
-      "speed": 63,
-      "xp": 30,
-      "value": 35,
-      "sides": 6,
       "intel": [
-        "Heavy armor absorbs several hits. Slow but relentless.",
-        "Piercing cannons work well against dense armored groups."
+        "Fast zigzag attacker. Lead shots and sidestep its narrow approach."
       ]
     },
     "gunner": {
-      "name": "PULSE GUNNER",
-      "color": [
-        255,
-        220,
-        92
-      ],
-      "radius": 18,
-      "hp": 3,
-      "speed": 74,
-      "xp": 24,
-      "value": 30,
-      "sides": 3,
-      "intel": [
-        "Keeps its distance and fires aimed plasma bolts.",
-        "Move sideways when its red targeting line appears.",
-        "Solid map structures block hostile projectiles."
-      ]
-    },
-    "charger": {
-      "name": "VOID LANCER",
-      "color": [
-        255,
-        110,
-        80
-      ],
+      "name": "Orbital Turret",
+      "chapter": 0,
       "radius": 19,
-      "hp": 4,
-      "speed": 87,
-      "xp": 30,
-      "value": 40,
-      "sides": 4,
+      "hp": 8,
+      "speed": 74,
+      "xp": 20,
+      "value": 35,
+      "sides": 6,
+      "attack": "turret",
+      "damage": 28,
+      "range": 520,
+      "period": 3.2,
+      "color": [
+        101,
+        215,
+        255
+      ],
       "intel": [
-        "Locks onto your position, then launches a straight dash.",
-        "A bright targeting line reveals the dash direction.",
-        "Dodge sideways after it locks on; walls stop the charge."
+        "Anchors before a yellow aiming line; move laterally to dodge its burst."
       ]
     },
-    "splitter": {
-      "name": "BROOD SPLITTER",
+    "tank": {
+      "name": "Shield Bot",
+      "chapter": 0,
+      "radius": 24,
+      "hp": 14,
+      "speed": 105,
+      "xp": 24,
+      "value": 42,
+      "sides": 4,
+      "attack": "shield",
+      "damage": 22,
+      "range": 170,
+      "period": 3.7,
       "color": [
-        96,
-        242,
-        160
+        101,
+        215,
+        255
       ],
-      "radius": 22,
-      "hp": 5,
-      "speed": 78,
-      "xp": 32,
-      "value": 45,
-      "sides": 7,
       "intel": [
-        "Breaks into two small seekers when destroyed.",
-        "Leave room to retreat before delivering the final hit.",
-        "New fragments are fragile, but immediately chase you."
+        "A frontal shield reduces damage. Flank it or attack during recovery."
+      ]
+    },
+    "repair": {
+      "name": "Repair Drone",
+      "chapter": 0,
+      "radius": 16,
+      "hp": 6,
+      "speed": 135,
+      "xp": 22,
+      "value": 40,
+      "sides": 6,
+      "attack": "repair",
+      "damage": 12,
+      "range": 270,
+      "period": 3.5,
+      "color": [
+        101,
+        215,
+        255
+      ],
+      "intel": [
+        "Seeks injured allies and heals in pulses. Prioritize it before armored escorts."
+      ]
+    },
+    "mining": {
+      "name": "Mining Drone",
+      "chapter": 1,
+      "radius": 19,
+      "hp": 10,
+      "speed": 125,
+      "xp": 20,
+      "value": 32,
+      "sides": 4,
+      "attack": "drill",
+      "damage": 22,
+      "range": 480,
+      "period": 3,
+      "color": [
+        255,
+        181,
+        100
+      ],
+      "intel": [
+        "Locks a drilling shot before firing. The narrow projectile is fast but cannot turn."
+      ]
+    },
+    "crawler": {
+      "name": "Rock Crawler",
+      "chapter": 1,
+      "radius": 17,
+      "hp": 9,
+      "speed": 180,
+      "xp": 20,
+      "value": 32,
+      "sides": 6,
+      "attack": "crawler",
+      "damage": 15,
+      "range": 180,
+      "period": 2.6,
+      "color": [
+        255,
+        181,
+        100
+      ],
+      "intel": [
+        "Uses nearby asteroids as cover and circles them. Watch both exits."
       ]
     },
     "bomber": {
-      "name": "EMBER BOMBER",
+      "name": "Bomber Bot",
+      "chapter": 1,
+      "radius": 20,
+      "hp": 11,
+      "speed": 145,
+      "xp": 24,
+      "value": 40,
+      "sides": 5,
+      "attack": "bomber",
+      "damage": 22,
+      "range": 280,
+      "period": 3.8,
       "color": [
         255,
-        140,
-        51
+        181,
+        100
       ],
-      "radius": 19,
-      "hp": 4,
+      "intel": [
+        "Lays delayed mines behind it. Follow from the side, not its trail."
+      ]
+    },
+    "miner": {
+      "name": "Armored Miner",
+      "chapter": 1,
+      "radius": 25,
+      "hp": 20,
       "speed": 100,
       "xp": 30,
-      "value": 40,
+      "value": 55,
       "sides": 6,
-      "intel": [
-        "Arms an explosion when it reaches your ship.",
-        "The expanding orange warning marks its blast radius.",
-        "Destroy it during the countdown to disarm the blast."
-      ]
-    },
-    "warden": {
-      "name": "RIFT WARDEN",
+      "attack": "armor",
+      "damage": 26,
+      "range": 350,
+      "period": 3.6,
       "color": [
-        100,
-        164,
-        255
+        255,
+        181,
+        100
       ],
-      "radius": 24,
-      "hp": 8,
-      "speed": 61,
-      "xp": 42,
-      "value": 60,
-      "sides": 8,
       "intel": [
-        "Projects armor onto nearby enemies and fires radial bolts.",
-        "A blue link identifies enemies protected by its aura.",
-        "Focus the warden first to remove the damage reduction."
+        "Destructible outer armor protects a slow, vulnerable core."
+      ],
+      "armor": 240
+    },
+    "golem": {
+      "name": "Crystal Golem",
+      "chapter": 1,
+      "radius": 27,
+      "hp": 24,
+      "speed": 76,
+      "xp": 35,
+      "value": 65,
+      "sides": 5,
+      "attack": "crystal",
+      "damage": 32,
+      "range": 440,
+      "period": 3.4,
+      "color": [
+        255,
+        181,
+        100
+      ],
+      "intel": [
+        "Crystal fans leave a safe central lane. Move between volleys."
       ]
     },
-    "burst_scout": {
-      "name": "BURST SCOUT",
-      "attack": "burst",
+    "wisp": {
+      "name": "Plasma Wisp",
+      "chapter": 2,
+      "radius": 16,
+      "hp": 12,
+      "speed": 150,
+      "xp": 24,
+      "value": 40,
+      "sides": 5,
+      "attack": "plasma",
+      "damage": 18,
+      "range": 350,
+      "period": 2.6,
       "color": [
         105,
-        225,
-        255
+        245,
+        145
       ],
-      "radius": 18,
-      "hp": 3,
-      "speed": 118,
-      "xp": 36,
+      "intel": [
+        "Orbits and fires large, slow spheres. Leave room to sidestep."
+      ]
+    },
+    "eel": {
+      "name": "Electric Eel",
+      "chapter": 2,
+      "radius": 21,
+      "hp": 15,
+      "speed": 155,
+      "xp": 28,
+      "value": 48,
+      "sides": 3,
+      "attack": "lightning",
+      "damage": 20,
+      "range": 420,
+      "period": 3.7,
+      "color": [
+        105,
+        245,
+        145
+      ],
+      "intel": [
+        "Warned lightning chains through allies. Escape the glowing segments."
+      ]
+    },
+    "hunter": {
+      "name": "Spectral Hunter",
+      "chapter": 2,
+      "radius": 19,
+      "hp": 14,
+      "speed": 170,
+      "xp": 26,
       "value": 45,
       "sides": 4,
-      "intel": [
-        "Fires a quick three-shot spread while approaching."
-      ]
-    },
-    "orbit_fighter": {
-      "name": "ORBIT FIGHTER",
-      "attack": "orbit",
+      "attack": "hunter",
+      "damage": 18,
+      "range": 300,
+      "period": 4.4,
       "color": [
         105,
-        225,
-        255
+        245,
+        145
       ],
-      "radius": 18,
-      "hp": 4,
-      "speed": 105,
-      "xp": 40,
-      "value": 50,
-      "sides": 4,
       "intel": [
-        "Circles the target and shoots tangentially."
-      ]
-    },
-    "rail_sniper": {
-      "name": "RAIL SNIPER",
-      "attack": "sniper",
-      "color": [
-        255,
-        180,
-        91
-      ],
-      "radius": 19,
-      "hp": 5,
-      "speed": 68,
-      "xp": 44,
-      "value": 55,
-      "sides": 5,
-      "intel": [
-        "Telegraphs a narrow, very fast rail shot. Strafe after the lock."
-      ]
-    },
-    "mine_layer": {
-      "name": "MINE LAYER",
-      "attack": "mine",
-      "color": [
-        255,
-        180,
-        91
-      ],
-      "radius": 19,
-      "hp": 5,
-      "speed": 82,
-      "xp": 44,
-      "value": 55,
-      "sides": 5,
-      "intel": [
-        "Drops delayed blast zones around its flight path."
+        "Marks its destination before blinking to your flank. Arrival is harmless."
       ]
     },
     "leech": {
-      "name": "NEBULA LEECH",
+      "name": "Energy Leech",
+      "chapter": 2,
+      "radius": 15,
+      "hp": 10,
+      "speed": 195,
+      "xp": 30,
+      "value": 48,
+      "sides": 6,
       "attack": "leech",
+      "damage": 15,
+      "range": 210,
+      "period": 3.3,
       "color": [
-        110,
-        249,
-        183
+        105,
+        245,
+        145
       ],
-      "radius": 20,
-      "hp": 6,
-      "speed": 98,
-      "xp": 48,
-      "value": 60,
-      "sides": 6,
       "intel": [
-        "Closes in with paired shots; dangerous at short range."
+        "A visible tether drains energy after a warning. Break range to stop it."
       ]
     },
-    "frost_weaver": {
-      "name": "FROST WEAVER",
-      "attack": "frost",
-      "color": [
-        110,
-        249,
-        183
-      ],
-      "radius": 20,
-      "hp": 5,
-      "speed": 76,
-      "xp": 44,
-      "value": 55,
-      "sides": 6,
-      "intel": [
-        "Deploys icy blast fields and a spread of slow projectiles."
-      ]
-    },
-    "flame_sweeper": {
-      "name": "FLAME SWEEPER",
-      "attack": "flame",
-      "color": [
-        255,
-        125,
-        95
-      ],
-      "radius": 21,
-      "hp": 6,
-      "speed": 84,
-      "xp": 48,
-      "value": 60,
+    "splitter": {
+      "name": "Nebula Splitter",
+      "chapter": 2,
+      "radius": 24,
+      "hp": 20,
+      "speed": 120,
+      "xp": 34,
+      "value": 58,
       "sides": 7,
+      "attack": "splitter",
+      "damage": 18,
+      "range": 340,
+      "period": 3.1,
+      "color": [
+        105,
+        245,
+        145
+      ],
       "intel": [
-        "Sweeps a broad fan of hot plasma bolts."
-      ]
+        "Splits into two small wisps on death. Avoid being surrounded."
+      ],
+      "splits_into": "wisp"
     },
-    "pulse_medic": {
-      "name": "PULSE MEDIC",
-      "attack": "medic",
+    "flare": {
+      "name": "Flare Drone",
+      "chapter": 3,
+      "radius": 18,
+      "hp": 18,
+      "speed": 130,
+      "xp": 30,
+      "value": 46,
+      "sides": 4,
+      "attack": "heat_beam",
+      "damage": 24,
+      "range": 620,
+      "period": 3.8,
       "color": [
         255,
-        125,
-        95
+        123,
+        86
       ],
-      "radius": 21,
-      "hp": 7,
-      "speed": 70,
-      "xp": 52,
+      "intel": [
+        "A bright aiming line locks before its heat beam. Dodge sideways."
+      ]
+    },
+    "magma": {
+      "name": "Magma Core",
+      "chapter": 3,
+      "radius": 26,
+      "hp": 30,
+      "speed": 105,
+      "xp": 36,
       "value": 65,
-      "sides": 7,
+      "sides": 6,
+      "attack": "magma",
+      "damage": 26,
+      "range": 230,
+      "period": 3.4,
+      "color": [
+        255,
+        123,
+        86
+      ],
       "intel": [
-        "Repairs nearby hostile hulls while firing a pulse ring."
+        "Leaves warned heat pools. Avoid fighting in its wake."
       ]
     },
-    "rift_sniper": {
-      "name": "RIFT HUNTER",
-      "attack": "rift",
+    "phantom": {
+      "name": "Radiation Phantom",
+      "chapter": 3,
+      "radius": 20,
+      "hp": 20,
+      "speed": 140,
+      "xp": 34,
+      "value": 58,
+      "sides": 5,
+      "attack": "radiation",
+      "damage": 22,
+      "range": 460,
+      "period": 4,
       "color": [
-        187,
-        135,
-        255
+        255,
+        123,
+        86
       ],
-      "radius": 22,
-      "hp": 8,
-      "speed": 80,
-      "xp": 56,
+      "intel": [
+        "Radiation temporarily reduces hull regeneration and thrust speed."
+      ]
+    },
+    "charger": {
+      "name": "Solar Charger",
+      "chapter": 3,
+      "radius": 18,
+      "hp": 16,
+      "speed": 185,
+      "xp": 32,
+      "value": 52,
+      "sides": 3,
+      "attack": "charge",
+      "damage": 20,
+      "range": 420,
+      "period": 3.8,
+      "color": [
+        255,
+        123,
+        86
+      ],
+      "intel": [
+        "Its rail telegraphs a charge; it must recover after every pass."
+      ]
+    },
+    "corona": {
+      "name": "Corona Sentinel",
+      "chapter": 3,
+      "radius": 25,
+      "hp": 28,
+      "speed": 88,
+      "xp": 38,
       "value": 70,
+      "sides": 8,
+      "attack": "shockwave",
+      "damage": 34,
+      "range": 480,
+      "period": 4.1,
+      "color": [
+        255,
+        123,
+        86
+      ],
+      "intel": [
+        "Expanding shockwaves leave a visible safe gap. Cross behind them."
+      ]
+    },
+    "gravity": {
+      "name": "Gravity Drone",
+      "chapter": 4,
+      "radius": 20,
+      "hp": 24,
+      "speed": 125,
+      "xp": 38,
+      "value": 60,
+      "sides": 5,
+      "attack": "gravity",
+      "damage": 22,
+      "range": 310,
+      "period": 4.2,
+      "color": [
+        192,
+        108,
+        255
+      ],
+      "intel": [
+        "A warned well attracts nearby ships. Boost tangentially to escape."
+      ]
+    },
+    "stalker": {
+      "name": "Void Stalker",
+      "chapter": 4,
+      "radius": 18,
+      "hp": 22,
+      "speed": 210,
+      "xp": 38,
+      "value": 62,
+      "sides": 3,
+      "attack": "stealth",
+      "damage": 17,
+      "range": 270,
+      "period": 4.5,
+      "color": [
+        192,
+        108,
+        255
+      ],
+      "intel": [
+        "Fades but leaves an outline. Reappears before striking."
+      ]
+    },
+    "jumper": {
+      "name": "Rift Jumper",
+      "chapter": 4,
+      "radius": 21,
+      "hp": 26,
+      "speed": 175,
+      "xp": 42,
+      "value": 68,
       "sides": 4,
-      "intel": [
-        "Fires paired bursts through a small rift."
-      ]
-    },
-    "boomerang": {
-      "name": "VOID RETURNER",
-      "attack": "boomerang",
+      "attack": "jumper",
+      "damage": 19,
+      "range": 460,
+      "period": 4.1,
       "color": [
-        187,
-        135,
+        192,
+        108,
         255
       ],
-      "radius": 22,
-      "hp": 7,
-      "speed": 110,
-      "xp": 52,
-      "value": 65,
+      "intel": [
+        "Links two visible gates before blinking and firing through the exit."
+      ]
+    },
+    "singularity": {
+      "name": "Singularity Orb",
+      "chapter": 4,
+      "radius": 26,
+      "hp": 34,
+      "speed": 82,
+      "xp": 44,
+      "value": 75,
+      "sides": 8,
+      "attack": "singularity",
+      "damage": 32,
+      "range": 450,
+      "period": 4.6,
+      "color": [
+        192,
+        108,
+        255
+      ],
+      "intel": [
+        "Alternates attraction and repulsion. The rim shows force direction."
+      ]
+    },
+    "guardian": {
+      "name": "Dark Matter Guardian",
+      "chapter": 4,
+      "radius": 29,
+      "hp": 42,
+      "speed": 78,
+      "xp": 50,
+      "value": 90,
+      "sides": 6,
+      "attack": "guardian",
+      "damage": 34,
+      "range": 500,
+      "period": 4,
+      "color": [
+        192,
+        108,
+        255
+      ],
+      "intel": [
+        "Alternates a defensive shell and exposed firing state. Punish the opening."
+      ]
+    },
+    "mini_0_guard": {
+      "name": "Aegis Custodian",
+      "chapter": 0,
+      "radius": 34,
+      "hp": 125,
+      "speed": 96,
+      "xp": 260,
+      "value": 330,
+      "sides": 6,
+      "attack": "custodian",
+      "damage": 32,
+      "range": 400,
+      "period": 3.8,
+      "color": [
+        101,
+        215,
+        255
+      ],
+      "intel": [
+        "Directional shielding and staggered escort lasers. Flank during recovery."
+      ],
+      "miniboss": true
+    },
+    "mini_0_interdictor": {
+      "name": "Orbital Interdictor",
+      "chapter": 0,
+      "radius": 32,
+      "hp": 105,
+      "speed": 128,
+      "xp": 250,
+      "value": 320,
+      "sides": 8,
+      "attack": "interdictor",
+      "damage": 26,
+      "range": 510,
+      "period": 3.6,
+      "color": [
+        101,
+        215,
+        255
+      ],
+      "intel": [
+        "Rotating cross beams alternate with a gapped returning ring."
+      ],
+      "miniboss": true
+    },
+    "mini_1_drill": {
+      "name": "Drill Reaver",
+      "chapter": 1,
+      "radius": 34,
+      "hp": 145,
+      "speed": 175,
+      "xp": 320,
+      "value": 410,
+      "sides": 3,
+      "attack": "reaver",
+      "damage": 26,
+      "range": 460,
+      "period": 3.6,
+      "color": [
+        255,
+        181,
+        100
+      ],
+      "intel": [
+        "Two marked drilling charges precede an exposed-core recovery."
+      ],
+      "miniboss": true
+    },
+    "mini_1_crystal": {
+      "name": "Crystal Bulwark",
+      "chapter": 1,
+      "radius": 39,
+      "hp": 170,
+      "speed": 88,
+      "xp": 350,
+      "value": 450,
+      "sides": 5,
+      "attack": "bulwark",
+      "damage": 36,
+      "range": 480,
+      "period": 4.2,
+      "color": [
+        255,
+        181,
+        100
+      ],
+      "intel": [
+        "Breakable armor and diagonal shards. Stay in central lanes."
+      ],
+      "miniboss": true,
+      "armor": 2040
+    },
+    "mini_2_weaver": {
+      "name": "Ion Weaver",
+      "chapter": 2,
+      "radius": 34,
+      "hp": 150,
+      "speed": 135,
+      "xp": 390,
+      "value": 500,
+      "sides": 6,
+      "attack": "weaver",
+      "damage": 28,
+      "range": 550,
+      "period": 3.5,
+      "color": [
+        105,
+        245,
+        145
+      ],
+      "intel": [
+        "Lightning triangles leave one open side. Do not camp inside."
+      ],
+      "miniboss": true
+    },
+    "mini_2_manta": {
+      "name": "Storm Manta",
+      "chapter": 2,
+      "radius": 37,
+      "hp": 140,
+      "speed": 165,
+      "xp": 380,
+      "value": 480,
       "sides": 4,
-      "intel": [
-        "Orbits rapidly and alternates angled side volleys."
-      ]
-    },
-    "mini_0_0": {
-      "name": "ARC CUTTER",
-      "attack": "mini_fan",
-      "miniboss": true,
+      "attack": "manta",
+      "damage": 24,
+      "range": 420,
+      "period": 3.2,
       "color": [
-        100,
-        236,
-        245
+        105,
+        245,
+        145
       ],
-      "radius": 32,
-      "hp": 45,
-      "speed": 58,
-      "xp": 450,
-      "value": 350,
+      "intel": [
+        "Figure-eight flight lays curved plasma streams and gapped fans."
+      ],
+      "miniboss": true
+    },
+    "mini_3_ember": {
+      "name": "Ember Juggernaut",
+      "chapter": 3,
+      "radius": 39,
+      "hp": 200,
+      "speed": 122,
+      "xp": 460,
+      "value": 580,
       "sides": 6,
-      "intel": [
-        "Elite interceptor fires alternating wide volleys.",
-        "Rare encounter: one of three chapter elites, with reduced escort density."
-      ]
-    },
-    "mini_0_1": {
-      "name": "PULSE BASTION",
-      "attack": "mini_ring",
-      "miniboss": true,
-      "color": [
-        100,
-        236,
-        245
-      ],
-      "radius": 35,
-      "hp": 55,
-      "speed": 68,
-      "xp": 525,
-      "value": 350,
-      "sides": 7,
-      "intel": [
-        "Elite guardian circles you while releasing rotating pulse rings.",
-        "Rare encounter: one of three chapter elites, with reduced escort density."
-      ]
-    },
-    "mini_0_2": {
-      "name": "ORBIT MARSHAL",
-      "attack": "mini_beam",
-      "miniboss": true,
-      "color": [
-        100,
-        236,
-        245
-      ],
-      "radius": 38,
-      "hp": 65,
-      "speed": 78,
-      "xp": 600,
-      "value": 350,
-      "sides": 8,
-      "intel": [
-        "Elite hunter telegraphs beams and follows with fast aimed bursts.",
-        "Rare encounter: one of three chapter elites, with reduced escort density."
-      ]
-    },
-    "mini_1_0": {
-      "name": "SHARD WRAITH",
-      "attack": "mini_fan",
-      "miniboss": true,
-      "color": [
-        255,
-        190,
-        98
-      ],
-      "radius": 32,
-      "hp": 57,
-      "speed": 58,
-      "xp": 630,
-      "value": 450,
-      "sides": 6,
-      "intel": [
-        "Elite interceptor fires alternating wide volleys.",
-        "Rare encounter: one of three chapter elites, with reduced escort density."
-      ]
-    },
-    "mini_1_1": {
-      "name": "METEOR KNIGHT",
-      "attack": "mini_ring",
-      "miniboss": true,
-      "color": [
-        255,
-        190,
-        98
-      ],
-      "radius": 35,
-      "hp": 67,
-      "speed": 68,
-      "xp": 705,
-      "value": 450,
-      "sides": 7,
-      "intel": [
-        "Elite guardian circles you while releasing rotating pulse rings.",
-        "Rare encounter: one of three chapter elites, with reduced escort density."
-      ]
-    },
-    "mini_1_2": {
-      "name": "BELT COLOSSUS",
-      "attack": "mini_beam",
-      "miniboss": true,
-      "color": [
-        255,
-        190,
-        98
-      ],
-      "radius": 38,
-      "hp": 77,
-      "speed": 78,
-      "xp": 780,
-      "value": 450,
-      "sides": 8,
-      "intel": [
-        "Elite hunter telegraphs beams and follows with fast aimed bursts.",
-        "Rare encounter: one of three chapter elites, with reduced escort density."
-      ]
-    },
-    "mini_2_0": {
-      "name": "SPORE QUEEN",
-      "attack": "mini_fan",
-      "miniboss": true,
-      "color": [
-        106,
-        248,
-        182
-      ],
-      "radius": 32,
-      "hp": 69,
-      "speed": 58,
-      "xp": 810,
-      "value": 550,
-      "sides": 6,
-      "intel": [
-        "Elite interceptor fires alternating wide volleys.",
-        "Rare encounter: one of three chapter elites, with reduced escort density."
-      ]
-    },
-    "mini_2_1": {
-      "name": "CRYSTAL EYE",
-      "attack": "mini_ring",
-      "miniboss": true,
-      "color": [
-        106,
-        248,
-        182
-      ],
-      "radius": 35,
-      "hp": 79,
-      "speed": 68,
-      "xp": 885,
-      "value": 550,
-      "sides": 7,
-      "intel": [
-        "Elite guardian circles you while releasing rotating pulse rings.",
-        "Rare encounter: one of three chapter elites, with reduced escort density."
-      ]
-    },
-    "mini_2_2": {
-      "name": "VERDANT REAVER",
-      "attack": "mini_beam",
-      "miniboss": true,
-      "color": [
-        106,
-        248,
-        182
-      ],
-      "radius": 38,
-      "hp": 89,
-      "speed": 78,
-      "xp": 960,
-      "value": 550,
-      "sides": 8,
-      "intel": [
-        "Elite hunter telegraphs beams and follows with fast aimed bursts.",
-        "Rare encounter: one of three chapter elites, with reduced escort density."
-      ]
-    },
-    "mini_3_0": {
-      "name": "CINDER TALON",
-      "attack": "mini_fan",
-      "miniboss": true,
+      "attack": "juggernaut",
+      "damage": 34,
+      "range": 460,
+      "period": 4.3,
       "color": [
         255,
         123,
-        92
+        86
       ],
-      "radius": 32,
-      "hp": 81,
-      "speed": 58,
-      "xp": 990,
-      "value": 650,
-      "sides": 6,
       "intel": [
-        "Elite interceptor fires alternating wide volleys.",
-        "Rare encounter: one of three chapter elites, with reduced escort density."
-      ]
+        "A heavy charge leaves heat trails. Bait its marked lane."
+      ],
+      "miniboss": true
     },
-    "mini_3_1": {
-      "name": "PLASMA FORGE",
-      "attack": "mini_ring",
-      "miniboss": true,
+    "mini_3_radiant": {
+      "name": "Radiant Harbinger",
+      "chapter": 3,
+      "radius": 36,
+      "hp": 180,
+      "speed": 105,
+      "xp": 440,
+      "value": 560,
+      "sides": 8,
+      "attack": "harbinger",
+      "damage": 34,
+      "range": 650,
+      "period": 4.6,
       "color": [
         255,
         123,
-        92
+        86
       ],
+      "intel": [
+        "Radiation artillery surrounds a visible safe center."
+      ],
+      "miniboss": true
+    },
+    "mini_4_reaper": {
+      "name": "Gravity Reaper",
+      "chapter": 4,
+      "radius": 37,
+      "hp": 235,
+      "speed": 160,
+      "xp": 550,
+      "value": 690,
+      "sides": 3,
+      "attack": "gravity_reaper",
+      "damage": 30,
+      "range": 420,
+      "period": 4.2,
+      "color": [
+        192,
+        108,
+        255
+      ],
+      "intel": [
+        "A warned pull precedes a short sweep. Escape sideways."
+      ],
+      "miniboss": true
+    },
+    "mini_4_wraith": {
+      "name": "Rift Wraith",
+      "chapter": 4,
       "radius": 35,
-      "hp": 91,
-      "speed": 68,
-      "xp": 1065,
-      "value": 650,
-      "sides": 7,
-      "intel": [
-        "Elite guardian circles you while releasing rotating pulse rings.",
-        "Rare encounter: one of three chapter elites, with reduced escort density."
-      ]
-    },
-    "mini_3_2": {
-      "name": "SOLAR HOUND",
-      "attack": "mini_beam",
-      "miniboss": true,
-      "color": [
-        255,
-        123,
-        92
-      ],
-      "radius": 38,
-      "hp": 101,
-      "speed": 78,
-      "xp": 1140,
-      "value": 650,
-      "sides": 8,
-      "intel": [
-        "Elite hunter telegraphs beams and follows with fast aimed bursts.",
-        "Rare encounter: one of three chapter elites, with reduced escort density."
-      ]
-    },
-    "mini_4_0": {
-      "name": "RIFT HERALD",
-      "attack": "mini_fan",
-      "miniboss": true,
+      "hp": 210,
+      "speed": 155,
+      "xp": 530,
+      "value": 670,
+      "sides": 5,
+      "attack": "wraith",
+      "damage": 28,
+      "range": 600,
+      "period": 4,
       "color": [
         192,
-        145,
+        108,
         255
       ],
-      "radius": 32,
-      "hp": 93,
-      "speed": 58,
-      "xp": 1170,
-      "value": 750,
-      "sides": 6,
       "intel": [
-        "Elite interceptor fires alternating wide volleys.",
-        "Rare encounter: one of three chapter elites, with reduced escort density."
-      ]
-    },
-    "mini_4_1": {
-      "name": "CHRONO WATCHER",
-      "attack": "mini_ring",
-      "miniboss": true,
-      "color": [
-        192,
-        145,
-        255
+        "Visible gates precede exit crossfire. Glowing stopped bullets release together."
       ],
-      "radius": 35,
-      "hp": 103,
-      "speed": 68,
-      "xp": 1245,
-      "value": 750,
-      "sides": 7,
-      "intel": [
-        "Elite guardian circles you while releasing rotating pulse rings.",
-        "Rare encounter: one of three chapter elites, with reduced escort density."
-      ]
-    },
-    "mini_4_2": {
-      "name": "VOID REGENT",
-      "attack": "mini_beam",
-      "miniboss": true,
-      "color": [
-        192,
-        145,
-        255
-      ],
-      "radius": 38,
-      "hp": 113,
-      "speed": 78,
-      "xp": 1320,
-      "value": 750,
-      "sides": 8,
-      "intel": [
-        "Elite hunter telegraphs beams and follows with fast aimed bursts.",
-        "Rare encounter: one of three chapter elites, with reduced escort density."
-      ]
+      "miniboss": true
     }
   },
   "chapter_enemies": [
     [
-      "burst_scout",
-      "orbit_fighter"
+      "drone",
+      "runner",
+      "gunner",
+      "tank",
+      "repair"
     ],
     [
-      "rail_sniper",
-      "mine_layer"
+      "mining",
+      "crawler",
+      "bomber",
+      "miner",
+      "golem"
     ],
     [
+      "wisp",
+      "eel",
+      "hunter",
       "leech",
-      "frost_weaver"
+      "splitter"
     ],
     [
-      "flame_sweeper",
-      "pulse_medic"
+      "flare",
+      "magma",
+      "phantom",
+      "charger",
+      "corona"
     ],
     [
-      "rift_sniper",
-      "boomerang"
+      "gravity",
+      "stalker",
+      "jumper",
+      "singularity",
+      "guardian"
     ]
   ],
   "miniboss_types": {
     "0": [
-      "mini_0_0",
-      "mini_0_1",
-      "mini_0_2"
+      "mini_0_guard",
+      "mini_0_interdictor"
     ],
     "1": [
-      "mini_1_0",
-      "mini_1_1",
-      "mini_1_2"
+      "mini_1_drill",
+      "mini_1_crystal"
     ],
     "2": [
-      "mini_2_0",
-      "mini_2_1",
-      "mini_2_2"
+      "mini_2_weaver",
+      "mini_2_manta"
     ],
     "3": [
-      "mini_3_0",
-      "mini_3_1",
-      "mini_3_2"
+      "mini_3_ember",
+      "mini_3_radiant"
     ],
     "4": [
-      "mini_4_0",
-      "mini_4_1",
-      "mini_4_2"
+      "mini_4_reaper",
+      "mini_4_wraith"
     ]
   }
 }

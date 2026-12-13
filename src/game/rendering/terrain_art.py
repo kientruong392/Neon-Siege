@@ -15,8 +15,8 @@ SPACE_THEMES = (
          edge=(109, 155, 185), planet=(62, 112, 159)),
     dict(bg=(8, 5, 13), gas=(106, 51, 43), dust=(177, 136, 96), rock=(89, 69, 63),
          edge=(168, 130, 103), planet=(143, 95, 62)),
-    dict(bg=(2, 9, 15), gas=(24, 103, 82), dust=(88, 177, 157), rock=(32, 81, 78),
-         edge=(100, 196, 158), planet=(45, 129, 118)),
+    dict(bg=(3, 12, 8), gas=(32, 112, 61), dust=(106, 222, 145), rock=(35, 72, 49),
+         edge=(125, 238, 158), planet=(53, 137, 81)),
     dict(bg=(10, 3, 11), gas=(120, 34, 46), dust=(198, 112, 85), rock=(72, 44, 51),
          edge=(194, 102, 76), planet=(163, 64, 47)),
     dict(bg=(5, 3, 17), gas=(77, 40, 127), dust=(141, 114, 204), rock=(47, 36, 79),
@@ -116,6 +116,24 @@ def planet_sprite(chapter):
     style = SPACE_THEMES[chapter]
     image = pygame.Surface((256, 256), pygame.SRCALPHA)
     center = Vec(128, 128)
+    if chapter == 4:
+        for ring in range(9):
+            pygame.draw.ellipse(image,(125+ring*9,80+ring*6,190+ring*5,85),
+                                (12+ring*2,88+ring,232-ring*4,80-ring*2),2)
+        pygame.draw.circle(image,(2,1,8),center,61)
+        pygame.draw.circle(image,(203,148,255),center,64,3)
+        _PLANETS[chapter]=image
+        return image
+    if chapter == 3:
+        for radius in range(107,74,-3):
+            pygame.draw.circle(image,(255,90+radius//2,54,max(5,110-radius)),center,radius,3)
+        pygame.draw.circle(image,(255,139,63),center,74)
+        pygame.draw.circle(image,(255,200,108),center,66)
+        for index in range(6):
+            angle=index*60
+            pygame.draw.arc(image,(255,137,82),(22,20,212,212),math.radians(angle),math.radians(angle+38),5)
+        _PLANETS[chapter]=image
+        return image
     for radius in range(104, 89, -2):
         pygame.draw.circle(image, (*style["dust"], int((105 - radius) * .8)), center, radius)
     if chapter in (1, 4):
@@ -172,10 +190,20 @@ def polygon(center, radius_x, radius_y, seed, sides=9):
             for i in range(sides)]
 
 
+@lru_cache(maxsize=128)
+def _nebula_fragment(key, size, angle):
+    image = pygame.transform.grayscale(ART.get(key, size, angle))
+    image.fill((115, 255, 155, 255), special_flags=pygame.BLEND_RGBA_MULT)
+    return image
+
+
 def make_debris_sprite(size, chapter, seed):
     keys = (("wreck", "asteroid"), ("rust_rock", "asteroid"), ("asteroid", "wreck"),
             ("rust_rock", "wreck"), ("wreck", "asteroid"))[chapter]
-    return ART.get(keys[seed % len(keys)], (size[0] + 12, size[1] + 12), angle=seed % 360)
+    key = keys[seed % len(keys)]
+    if chapter == 2:
+        return _nebula_fragment(key, (size[0] + 12, size[1] + 12), seed % 360 // 10 * 10)
+    return ART.get(key, (size[0] + 12, size[1] + 12), angle=seed % 360)
 
 
 def draw_space_field(surface, point, radius, chapter, state, elapsed, phase):
@@ -199,7 +227,12 @@ def draw_space_field(surface, point, radius, chapter, state, elapsed, phase):
         direction = Vec(1, 0).rotate(index * 87 + phase * 29 + elapsed * .8)
         position = point + direction * (radius * (.32 + index * .13))
         key = "rust_rock" if chapter in (1, 3) else "wreck" if chapter == 4 else "asteroid"
-        ART.draw(surface, key, position, 12 + index * 3, angle=phase * 60 + index * 40)
+        if chapter == 2:
+            size = 12 + index * 3
+            image = _nebula_fragment(key, (size, size), int((phase * 60 + index * 40) // 10) * 10)
+            surface.blit(image, image.get_rect(center=position))
+        else:
+            ART.draw(surface, key, position, 12 + index * 3, angle=phase * 60 + index * 40)
     if state in ("warning", "active") and chapter in (1, 3):
         for index in range(9):
             direction = Vec(1, 0).rotate(index * 40 + elapsed * 24)

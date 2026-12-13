@@ -57,10 +57,25 @@ from game.ui.catalog import CatalogUI
 from game.ui.loading import LoadingScreen
 from game.entities.content import StationJunk
 from game.systems import progression
+from game.core.campaign_rules import LEVELS_PER_CHAPTER, bosses_before
+from game.systems.environment import ChapterEnvironment
 from game.systems.progression import UPGRADES, SHIP_COSTS, PARENTS
 
 from game.entities.campaign import (Boss, CHAPTERS, DangerZone, ENEMY_TYPES, Enemy,
                       HostileBullet, LEVELS, SKILL_NAMES, SKILL_TIPS, )
+
+import os
+
+if sys.platform == "win32" and os.environ.get("SDL_VIDEODRIVER") != "dummy":
+    try:
+        import ctypes
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("NeonSiege.Game.App")
+        try:
+            ctypes.windll.shcore.SetProcessDpiAwareness(1)
+        except Exception:
+            ctypes.windll.user32.SetProcessDPIAware()
+    except Exception:
+        pass
 
 pygame.mixer.pre_init(22050, -16, 1, 512)
 pygame.init()
@@ -93,6 +108,7 @@ FONT_SMALL = pygame.font.SysFont("consolas", 17, bold=True)
 FONT_MED = pygame.font.SysFont("consolas", 23, bold=True)
 FONT_BIG = pygame.font.SysFont("consolas", 54, bold=True)
 FONT_TITLE = pygame.font.SysFont("consolas", 70, bold=True)
+FONT_TIMER = pygame.font.SysFont("consolas", 40, bold=True)
 FONT_TINY = pygame.font.SysFont("consolas", 14, bold=True)
 
 
@@ -136,6 +152,82 @@ def load_settings():
     return settings
 
 
+_WINDOW_ICON = None
+_WIN32_ICON_HANDLES = []
+
+
+def _build_tempest_icon(size=64):
+    """Build a crisp Tempest X emblem for the window titlebar and Windows taskbar."""
+    global _WINDOW_ICON
+    if _WINDOW_ICON is not None and _WINDOW_ICON.get_size() == (size, size):
+        return _WINDOW_ICON
+    canvas = pygame.Surface((size, size), pygame.SRCALPHA)
+    pygame.draw.rect(canvas, (10, 18, 36, 255), (0, 0, size, size), border_radius=size // 5)
+    pygame.draw.rect(canvas, (255, 220, 92, 235), (1, 1, size - 2, size - 2), 2, border_radius=size // 5)
+    try:
+        from game.rendering.assets import SPRITES_ROOT
+        path = SPRITES_ROOT / "ships" / "player" / "tempest.png"
+        if path.is_file():
+            raw = pygame.image.load(str(path))
+            bounds = raw.get_bounding_rect()
+            cropped = raw.subsurface(bounds) if bounds.width > 0 and bounds.height > 0 else raw
+            # Rotate Tempest X slightly upward-right for an iconic emblem silhouette.
+            rotated = pygame.transform.rotozoom(cropped, 45, 1.0)
+            rb = rotated.get_bounding_rect()
+            if rb.width > 0 and rb.height > 0:
+                rotated = rotated.subsurface(rb)
+            max_dim = max(1, rotated.get_width(), rotated.get_height())
+            scale = (size * 0.78) / max_dim
+            scaled = pygame.transform.smoothscale(
+                rotated, (max(1, round(rotated.get_width() * scale)), max(1, round(rotated.get_height() * scale))))
+            canvas.blit(scaled, scaled.get_rect(center=(size // 2, size // 2)))
+        else:
+            draw_ship(canvas, (size // 2, size // 2), "tempest", -math.pi / 4, size / 70, 0)
+    except Exception:
+        draw_ship(canvas, (size // 2, size // 2), "tempest", -math.pi / 4, size / 70, 0)
+    if size == 64:
+        _WINDOW_ICON = canvas
+    return canvas
+
+
+def apply_window_icon():
+    """Apply the Tempest X icon to SDL window and Windows taskbar/titlebar."""
+    try:
+        icon = _build_tempest_icon(64)
+        pygame.display.set_icon(icon)
+    except Exception:
+        return
+    if sys.platform != "win32" or os.environ.get("SDL_VIDEODRIVER") == "dummy":
+        return
+    try:
+        import ctypes, io, struct, tempfile
+        hwnd = pygame.display.get_wm_info().get("window")
+        if not hwnd:
+            return
+        cache_root = Path(os.environ.get("LOCALAPPDATA") or tempfile.gettempdir()) / "Neon-Siege"
+        cache_root.mkdir(parents=True, exist_ok=True)
+        ico_path = cache_root / "tempest_icon.ico"
+        buf = io.BytesIO()
+        pygame.image.save(icon, buf, "tempest.png")
+        png_bytes = buf.getvalue()
+        header = struct.pack("<HHH", 0, 1, 1)
+        entry = struct.pack("<BBBBHHII", 64, 64, 0, 0, 1, 32, len(png_bytes), 22)
+        ico_path.write_bytes(header + entry + png_bytes)
+        user32 = ctypes.windll.user32
+        IMAGE_ICON, LR_LOADFROMFILE = 1, 0x0010
+        WM_SETICON, ICON_SMALL, ICON_BIG = 0x0080, 0, 1
+        h_small = user32.LoadImageW(None, str(ico_path), IMAGE_ICON, 16, 16, LR_LOADFROMFILE)
+        h_big = user32.LoadImageW(None, str(ico_path), IMAGE_ICON, 64, 64, LR_LOADFROMFILE)
+        if h_small:
+            user32.SendMessageW(hwnd, WM_SETICON, ICON_SMALL, h_small)
+            _WIN32_ICON_HANDLES.append(h_small)
+        if h_big:
+            user32.SendMessageW(hwnd, WM_SETICON, ICON_BIG, h_big)
+            _WIN32_ICON_HANDLES.append(h_big)
+    except Exception:
+        pass
+
+
 class Display:
     MIN_WINDOW_SIZE = (320, 240)
 
@@ -144,6 +236,7 @@ class Display:
         self.window = None
         self.window_size = None
         self.scaled_frame = None
+        self.current_flags = 0
         self.revision = 0
         self.transition_until = 0
         # Capture the desktop before creating/changing any display modes.
@@ -167,37 +260,78 @@ class Display:
         scale = min(1.0, available[0] / max(1, width), available[1] / max(1, height))
         return (max(320, round(width * scale)), max(240, round(height * scale)))
 
+    def _safe_set_mode(self, size, flags):
+        # On Windows SDL2, switching directly between FULLSCREEN and NOFRAME
+        # can corrupt or crash the display surface; bounce cleanly through windowed.
+        switching_fs_borderless = (
+            bool(self.current_flags & pygame.FULLSCREEN) and bool(flags & pygame.NOFRAME)
+        ) or (
+            bool(self.current_flags & pygame.NOFRAME) and bool(flags & pygame.FULLSCREEN)
+        )
+        if switching_fs_borderless:
+            safe = self.fitted_window_size(self.settings["resolution"])
+            pygame.display.set_mode(safe, pygame.RESIZABLE)
+            pygame.event.pump()
+        surface = pygame.display.set_mode(size, flags)
+        self.current_flags = flags
+        return surface
+
     def apply(self):
-        # Native fullscreen avoids GPU/monitor pillarboxing from a 3:2 video mode.
-        # Keep the user's window size separately, so F11 restores it afterwards.
+        # Refresh desktop dimensions when not in exclusive fullscreen.
+        if not (self.current_flags & pygame.FULLSCREEN):
+            try:
+                sizes = pygame.display.get_desktop_sizes()
+                if sizes and sizes[0][0] >= 320 and sizes[0][1] >= 240:
+                    self.desktop_size = sizes[0]
+            except (pygame.error, IndexError):
+                pass
         size = (self.desktop_size if self.settings["fullscreen"] else
                 self.fitted_window_size(self.settings["resolution"]))
         flags = ((pygame.NOFRAME if self.settings.get("borderless") else pygame.FULLSCREEN)
                  if self.settings["fullscreen"] else pygame.RESIZABLE)
-        self.transition_until = pygame.time.get_ticks() + 500
+        self.transition_until = pygame.time.get_ticks() + 650
         self.scaled_frame = None
         success = True
         try:
-            self.window = pygame.display.set_mode(size, flags)
+            self.window = self._safe_set_mode(size, flags)
             if not self.settings["fullscreen"] and self.window.get_size() != size:
-                # Some SDL backends exit fullscreen first, then accept the window size.
-                self.window = pygame.display.set_mode(size, flags)
-        except pygame.error:
-            # An unsupported fullscreen mode must not prevent launching the game.
-            self.settings["fullscreen"] = False
-            size = self.fitted_window_size(DEFAULT_SETTINGS["resolution"])
-            self.window = pygame.display.set_mode(size, pygame.RESIZABLE)
-            success = False
-        # SDL can retain the old fullscreen/window position when changing modes.
+                self.window = self._safe_set_mode(size, flags)
+        except (pygame.error, OSError, RuntimeError):
+            # Fallback: try borderless fullscreen first if exclusive fullscreen failed.
+            if self.settings["fullscreen"] and not self.settings.get("borderless"):
+                try:
+                    self.settings["borderless"] = True
+                    self.window = self._safe_set_mode(self.desktop_size, pygame.NOFRAME)
+                    flags = pygame.NOFRAME
+                except (pygame.error, OSError, RuntimeError):
+                    self.settings["fullscreen"] = False
+                    self.settings["borderless"] = False
+                    size = self.fitted_window_size(DEFAULT_SETTINGS["resolution"])
+                    self.window = self._safe_set_mode(size, pygame.RESIZABLE)
+                    success = False
+            else:
+                self.settings["fullscreen"] = False
+                self.settings["borderless"] = False
+                size = self.fitted_window_size(DEFAULT_SETTINGS["resolution"])
+                self.window = self._safe_set_mode(size, pygame.RESIZABLE)
+                success = False
+        # Position non-exclusive windows safely; never touch SDL2 Window during exclusive fullscreen.
         try:
-            from pygame._sdl2.video import Window
-            if not self.settings["fullscreen"]:
-                Window.from_display_module().position = tuple(
-                    max(0, (desktop - extent) // 2) for desktop, extent in zip(self.desktop_size, size))
-            elif self.settings.get("borderless"):
-                Window.from_display_module().position = (0, 0)
-        except (ImportError, AttributeError, pygame.error):
+            if not self.settings["fullscreen"] or self.settings.get("borderless"):
+                from pygame._sdl2.video import Window
+                win = Window.from_display_module()
+                if not self.settings["fullscreen"]:
+                    win.position = tuple(
+                        max(0, (desktop - extent) // 2) for desktop, extent in zip(self.desktop_size, size))
+                else:
+                    win.position = (0, 0)
+        except Exception:
             pass
+        try:
+            pygame.event.clear([pygame.VIDEORESIZE, pygame.WINDOWSIZECHANGED])
+        except pygame.error:
+            pass
+        apply_window_icon()
         if not self.settings["fullscreen"]:
             self.settings["resolution"] = list(size)
         self.sync_canvas()
@@ -205,21 +339,23 @@ class Display:
 
     def sync_canvas(self):
         global screen
-        window = pygame.display.get_surface()
+        try:
+            window = pygame.display.get_surface()
+        except pygame.error:
+            return False
         if window is None:
             return False
-        window_w, window_h = window.get_size()
-        # Fullscreen/minimize/DPI transitions can briefly report zero or tiny
-        # dimensions. Never derive an enormous camera/streaming area from them.
+        try:
+            window_w, window_h = window.get_size()
+        except pygame.error:
+            return False
         if not (self.MIN_WINDOW_SIZE[0] <= window_w <= 7680
                 and self.MIN_WINDOW_SIZE[1] <= window_h <= 7680):
             return False
-        # Native rendering avoids enlarging a low-resolution gameplay frame.
         zoom = min(1.0, window_w / WIDTH, window_h / HEIGHT)
         size = (max(WIDTH, round(window_w / zoom)), max(HEIGHT, round(window_h / zoom)))
         if max(size) > 8192:
             return False
-        # Allocate first, then commit the canvas and its camera center together.
         changed = screen.get_size() != size or self.window_size != (window_w, window_h)
         if screen.get_size() != size:
             screen = pygame.Surface(size)
@@ -232,35 +368,37 @@ class Display:
         return True
 
     def viewport(self):
-        # Input and camera use the same last valid frame throughout a transition.
         return pygame.Rect((0, 0), self.window_size or screen.get_size())
 
     def ui_rect(self):
-        return pygame.Rect((screen.get_width() - WIDTH) // 2,
-                           (screen.get_height() - HEIGHT) // 2, WIDTH, HEIGHT)
+        return pygame.Rect(max(0, (screen.get_width() - WIDTH) // 2),
+                           max(0, (screen.get_height() - HEIGHT) // 2),
+                           min(WIDTH, screen.get_width()), min(HEIGHT, screen.get_height()))
 
     def mouse_position(self, position=None):
         x, y = pygame.mouse.get_pos() if position is None else position
         view = self.viewport()
-        return Vec(x * screen.get_width() / view.width, y * screen.get_height() / view.height)
+        return Vec(x * screen.get_width() / max(1, view.width), y * screen.get_height() / max(1, view.height))
 
     def present(self, canvas):
-        window = pygame.display.get_surface()
-        if window is None or window.get_size() != self.window_size:
-            # A resize after frame setup is rendered on the next frame, not
-            # stretched/cropped against stale camera coordinates.
+        try:
+            window = pygame.display.get_surface()
+            if window is None or window.get_size() != self.window_size:
+                return False
+            self.window = window
+            view = self.viewport()
+            if view.size == canvas.get_size():
+                self.window.blit(canvas, view)
+            else:
+                if self.scaled_frame is None or self.scaled_frame.get_size() != view.size:
+                    self.scaled_frame = pygame.Surface(view.size)
+                pygame.transform.smoothscale(canvas, view.size, self.scaled_frame)
+                self.window.blit(self.scaled_frame, view)
+            pygame.display.flip()
+            return True
+        except pygame.error:
+            self.scaled_frame = None
             return False
-        self.window = window
-        view = self.viewport()
-        if view.size == canvas.get_size():
-            self.window.blit(canvas, view)
-        else:
-            if self.scaled_frame is None or self.scaled_frame.get_size() != view.size:
-                self.scaled_frame = pygame.Surface(view.size).convert()
-            pygame.transform.smoothscale(canvas, view.size, self.scaled_frame)
-            self.window.blit(self.scaled_frame, view)
-        pygame.display.flip()
-        return True
 
 
 class Audio(FleetAudio):
@@ -310,7 +448,7 @@ class Audio(FleetAudio):
             total = len(specs) + 3
             for index, (name, spec) in enumerate(specs.items()):
                 self.effects[name] = self.make_effect(*spec)
-                self._report_loading(.3 * (index + 1) / total, "Audio effects / " + name.replace("_", " "))
+                self._report_loading(.3 * (index + 1) / total, "Audio effects: " + name.replace("_", " "))
             self.effects["laser"] = self.make_laser()
             self._report_loading(.3 * (len(specs) + 1) / total, "Laser audio ready")
             self.effects["cannon"] = self.make_cannon(False)
@@ -638,7 +776,7 @@ class Game(ExpeditionExpansion, LoadoutUI, VoyageSystems, SurvivalSystems):
 
     def draw_upgrade(self, surface):
         text(surface, "SYSTEM UPGRADE", FONT_BIG, GOLD, center=(480, 90))
-        text(surface, f"XP LEVEL {self.level} / CHOOSE ONE RUN UPGRADE", FONT_SMALL, WHITE, center=(480, 145))
+        text(surface, f"XP LEVEL {self.level}: CHOOSE ONE RUN UPGRADE", FONT_SMALL, WHITE, center=(480, 145))
         for index, name in enumerate(self.perk_choices):
             perk = UPGRADES[name]
             rect = self.upgrade_card(index)
@@ -650,8 +788,8 @@ class Game(ExpeditionExpansion, LoadoutUI, VoyageSystems, SurvivalSystems):
             self.icons.draw(surface, "upgrades", name, (rect.centerx, rect.y + 98), 108)
             wrapped_text(surface, perk["name"], FONT_MED, perk["color"], (rect.centerx, rect.y + 167), 240, 25)
             wrapped_text(surface, perk["text"], FONT_SMALL, WHITE, (rect.centerx, rect.y + 235), 228, 23)
-        text(surface, "CLICK A CARD OR PRESS 1 / 2 / 3", FONT_TINY, MUTED, center=(480, 542))
-        self.button(surface, self.evolution_skip_button, "SKIP / SPACE", CYAN, small=True)
+        text(surface, "CLICK A CARD OR PRESS 1-3", FONT_TINY, MUTED, center=(480, 542))
+        self.button(surface, self.evolution_skip_button, "SKIP", CYAN, small=True)
 
     def draw_support(self, surface):
         if self.at_station and self.docked:
@@ -707,6 +845,9 @@ class Game(ExpeditionExpansion, LoadoutUI, VoyageSystems, SurvivalSystems):
         self.workshop_status = self.profile_error
         self.running = True
         self.focus_lost = False
+        self.in_trial = False
+        self._trial_backup = None
+        self.trial_hits = []
         self.initializing = True
         self.has_run = False
         self.save_data = None
@@ -782,7 +923,7 @@ class Game(ExpeditionExpansion, LoadoutUI, VoyageSystems, SurvivalSystems):
         chapter = self.stage.chapter if chapter is None else chapter
         theme = CHAPTERS[chapter]
         title = title or ("REST STATION" if self.at_station else self.stage.map_name)
-        subtitle = subtitle or f"CHAPTER {chapter + 1:02d} / {theme['name']}"
+        subtitle = subtitle or f"CHAPTER {chapter + 1:02d}: {theme['name']}"
         self.loading_screen.begin(title, subtitle, ship_id or self.ship_id, theme["color"])
         self.loading_frame("Plotting flight route", 0, force=True)
 
@@ -899,7 +1040,7 @@ class Game(ExpeditionExpansion, LoadoutUI, VoyageSystems, SurvivalSystems):
 
     @property
     def settings_button(self):
-        return pygame.Rect(screen.get_width() - 140, screen.get_height() - 34, 120, 25)
+        return pygame.Rect(screen.get_width() - 140, screen.get_height() - 40, 120, 25)
 
     @property
     def is_invulnerable(self):
@@ -934,7 +1075,13 @@ class Game(ExpeditionExpansion, LoadoutUI, VoyageSystems, SurvivalSystems):
 
     def weapon_delay(self, include_buffs=True):
         base = 1 / self.cheat_rate if self.cheat_enabled and self.cheat_rate > 0 else self.hull_stat("fire_delay")
-        return base / (1 + .10 * self.perks.get("firerate", 0)) / (1.4 if include_buffs and self.buffs["rapid"] > 0 else 1)
+        delay = base / (1 + .10 * self.perks.get("firerate", 0)) / (1.4 if include_buffs and self.buffs["rapid"] > 0 else 1)
+        if include_buffs and not self.at_station and not self.in_trial and self.environment.storm_active:
+            if self.environment.storm_kind == "orbital":
+                delay *= 1.33
+            elif self.environment.storm_kind == "plasma_storm":
+                delay *= 1.18
+        return delay
 
     def sync_health(self, heal=False):
         previous = self.max_health
@@ -999,7 +1146,7 @@ class Game(ExpeditionExpansion, LoadoutUI, VoyageSystems, SurvivalSystems):
 
     def save_game(self, automatic=False):
         if getattr(self,"police_active",False):
-            self.station_status="SECURITY PURSUIT / REACH THE SOUTH GATE TO ESCAPE"
+            self.station_status="SECURITY PURSUIT: REACH THE SOUTH GATE TO ESCAPE"
             return False
         if not automatic or not self.can_save_game():
             self.settings_status = "Checkpoint saving is automatic at rest stations only."
@@ -1047,7 +1194,7 @@ class Game(ExpeditionExpansion, LoadoutUI, VoyageSystems, SurvivalSystems):
                  for record in data["danger_zones"]]
         medkits = [savegame.restore(Medkit((0, 0)), record, savegame.MEDKIT_FIELDS, Vec)
                    for record in data["medkits"]]
-        boss = (savegame.restore(Boss(run["stage_index"] // 10), data["boss"], savegame.BOSS_FIELDS, Vec)
+        boss = (savegame.restore(Boss(destination.chapter, destination.boss_rank), data["boss"], savegame.BOSS_FIELDS, Vec)
                 if data["boss"] is not None else None)
         best = self.best
         savegame.restore(self, run, savegame.GAME_FIELDS, Vec)
@@ -1063,7 +1210,8 @@ class Game(ExpeditionExpansion, LoadoutUI, VoyageSystems, SurvivalSystems):
         self.restore_expansion(data["extras"])
         self.cheat_enabled = self.cheat_unlocked
         known = set(self.profile["discoveries"]) | {"enemy:"+kind for kind in self.seen_enemies}
-        known.update("boss:"+str(index) for index in range(self.bosses_defeated))
+        known.update(f"boss:{LEVELS[index].chapter}:{LEVELS[index].boss_rank}"
+                     for index in range(self.completed_levels) if LEVELS[index].boss)
         known.update("upgrade:"+key for key in self.perks)
         candidate = dict(self.profile, discoveries=sorted(known))
         if candidate != self.profile and self.save_profile(candidate):
@@ -1079,7 +1227,9 @@ class Game(ExpeditionExpansion, LoadoutUI, VoyageSystems, SurvivalSystems):
         self.arena = (RestWorld(self.stage, self.world_seed) if self.at_station else
                       StreamingWorld(self.stage, self.world_seed, self.world_origin, data["prop_changes"],
                                      self.elapsed, motion_age=self.stage_timer))
-        self.space_devices = None if self.at_station else SpaceDevices(data["voyage"]["devices"])
+        self.space_devices = None if self.at_station or self.stage.bonus else SpaceDevices(data["voyage"]["devices"])
+        self.environment = ChapterEnvironment(self.stage, self.stage_timer)
+        self.environment_stream = None
         if self.space_devices:
             self.space_devices.ensure(self)
         self.loading_frame("Checkpoint state restored", .48, force=True)
@@ -1092,6 +1242,8 @@ class Game(ExpeditionExpansion, LoadoutUI, VoyageSystems, SurvivalSystems):
         self.intel_timer, self.intel_notice = 0.0, ""
         self.enemies, self.bullets = enemies, bullets
         for enemy in self.enemies:
+            if enemy.chapter == 2:
+                enemy.color = ENEMY_TYPES[enemy.kind]["color"]
             toward = self.player - enemy.pos
             enemy.facing = (enemy.locked_direction.normalize() if enemy.charge_time > 0 and enemy.locked_direction.length_squared()
                             else toward.normalize() if toward.length_squared() else Vec(1, 0))
@@ -1107,7 +1259,9 @@ class Game(ExpeditionExpansion, LoadoutUI, VoyageSystems, SurvivalSystems):
         self.has_run = True
         self.focus_code(False)
         self.volume_dragging = False
-        self.audio.set_track("harbor" if self.at_station else "boss" if self.stage.boss and not self.stage_cleared else "battle",self.stage.chapter)
+        self.audio.set_track(
+            "harbor" if self.at_station else "salvage" if self.stage.bonus and not self.stage_cleared
+            else "boss" if self.stage.boss and not self.stage_cleared else "battle", self.stage.chapter)
         self.change_mode(data["mode"])
         if self.mode == "evolution":
             self.upgrade_choices = tuple(self.evolution_options())
@@ -1130,6 +1284,71 @@ class Game(ExpeditionExpansion, LoadoutUI, VoyageSystems, SurvivalSystems):
         self.audio.play("ui")
         self.prepare_world_view()
         return True
+
+    def start_trial(self, ship_id):
+        from game.scenes.training import TrainingWorld, spawn_training_dummies
+        if ship_id not in SHIPS:
+            return
+        self._trial_backup = (
+            self.ship_id, self.arena, self.enemies, self.boss, self.bullets, self.hostile_bullets,
+            self.danger_zones, self.pickups, self.medkits, self.xp_gems, self.level, dict(self.perks),
+            self.health, self.max_health, self.armor, self.energy, self.player.copy(), self.at_station,
+            self.has_run, self.stage_cleared, self.space_devices, self.rift_cache,
+        )
+        self.in_trial = True
+        self.trial_hits = []
+        self.at_station = False
+        self.has_run = False
+        self.stage_cleared = False
+        self.info_panel = ""
+        self.level = 1
+        self.perks = {}
+        self.space_devices = None
+        self.rift_cache = None
+        self.boss = None
+        self.bullets = []
+        self.hostile_bullets = []
+        self.danger_zones = []
+        self.pickups = []
+        self.medkits = []
+        self.xp_gems = []
+        self.particles = []
+        self.floaters = []
+        self.combat_rings = []
+        self.nova_blasts = []
+        self.shock_arcs = []
+        self.arena = TrainingWorld()
+        self.player = TrainingWorld.SPAWN.copy()
+        self.enemies = spawn_training_dummies()
+        self.equip_ship(ship_id, fully_heal=True)
+        self.energy = self.energy_capacity()
+        self.energy_lock = False
+        self.invincible = 0.0
+        self.level_banner = 0.0
+        self.intel_timer = 0.0
+        self.clear_banner = 0.0
+        self.scene_fade = 0.0
+        self.audio.set_track("harbor", 0)
+        self.change_mode("playing")
+        self.audio.play("ui")
+
+    def exit_trial(self):
+        if not self.in_trial:
+            return
+        self.in_trial = False
+        self.trial_hits = []
+        self.audio.set_laser(False)
+        self.audio.charge(self.ship_id, 0, False)
+        if self._trial_backup is not None:
+            (self.ship_id, self.arena, self.enemies, self.boss, self.bullets, self.hostile_bullets,
+             self.danger_zones, self.pickups, self.medkits, self.xp_gems, self.level, self.perks,
+             self.health, self.max_health, self.armor, self.energy, self.player, self.at_station,
+             self.has_run, self.stage_cleared, self.space_devices, self.rift_cache) = self._trial_backup
+            self._trial_backup = None
+        self.info_panel = ""
+        self.change_mode("workshop")
+        self.audio.set_track("harbor", 0)
+        self.audio.play("ui")
 
     def show_main_menu(self, save_current=True):
         if save_current and self.has_run and self.saved_run_mode() in savegame.RUN_MODES:
@@ -1189,7 +1408,7 @@ class Game(ExpeditionExpansion, LoadoutUI, VoyageSystems, SurvivalSystems):
         destination = LEVELS[index]
         self.begin_loading(destination.map_name, chapter=destination.chapter)
         self.loading_frame("Building sector geometry", .08)
-        if index // 10 != self.stage_index // 10:
+        if index // LEVELS_PER_CHAPTER != self.stage_index // LEVELS_PER_CHAPTER:
             self.lives = 3
         self.wave = self.spawned = self.total_spawned = 0
         self.reset_weapon_motion()
@@ -1212,7 +1431,10 @@ class Game(ExpeditionExpansion, LoadoutUI, VoyageSystems, SurvivalSystems):
                                     elapsed=self.elapsed, motion_age=0)
         if not self._startup_loading:
             self.loading_frame("Sector geometry ready", .25, force=True)
-        self.boss = Boss(self.stage.chapter) if self.stage.boss else None
+        self.boss = Boss(self.stage.chapter, self.stage.boss_rank) if self.stage.boss else None
+        self.environment = ChapterEnvironment(self.stage)
+        self.environment_stream = None
+        self.radiation_time = self.jam_time = 0.0
         if self.boss:
             self.boss.pos = self.player + Vec(0, -220)
         self.enemies = []
@@ -1231,20 +1453,30 @@ class Game(ExpeditionExpansion, LoadoutUI, VoyageSystems, SurvivalSystems):
         self.shot_timer = 0.25
         self.invincible = 1.5
         self.level_banner = 2.0
-        self.banner_title = f"CH {self.stage.chapter + 1} / SECTOR {self.stage.number:02d}"
+        self.banner_title = f"CH {self.stage.chapter + 1}: SECTOR {self.stage.number:02d}"
         self.banner_subtitle = self.stage.map_name
         self.pending_intel = [kind for kind in self.stage.pool if kind not in self.seen_enemies]
-        self.audio.set_track("boss" if self.stage.boss else "battle",self.stage.chapter)
-        self.space_devices = SpaceDevices()
-        self.space_devices.ensure(self)
+        self.audio.set_track("salvage" if self.stage.bonus else "boss" if self.stage.boss else "battle", self.stage.chapter)
+        self.space_devices = None if self.stage.bonus else SpaceDevices()
+        if self.space_devices:
+            self.space_devices.ensure(self)
         if not self._startup_loading:
             self.loading_frame("Encounter and interactables ready", .48, force=True)
-        self.seen_enemies.update(self.pending_intel)
-        self.intel_notice = "NEW HOSTILE: " + ", ".join(ENEMY_TYPES[k]["name"] for k in self.pending_intel) if self.pending_intel else ""
-        if self.pending_intel:
-            self.intel_notice += " / " + ENEMY_TYPES[self.pending_intel[-1]]["intel"][0]
-        self.intel_timer = 7.0 if self.pending_intel else 0.0
+        new_kinds = [kind for kind in self.stage.pool if kind not in self.seen_enemies]
+        self.seen_enemies.update(new_kinds)
+        self.intel_notice = ""
+        self.intel_timer = 0.0
         self.pending_intel = []
+        if not getattr(self, "initializing", False) and not self.in_trial:
+            for kind in new_kinds:
+                token = "enemy:" + kind
+                if token not in self.intro_queue:
+                    self.intro_queue.append(token)
+            if self.stage.boss:
+                boss_token = f"boss:{self.stage.chapter}:{self.stage.boss_rank}"
+                if boss_token not in self.intro_queued and boss_token not in self.intro_queue:
+                    self.intro_queue.append(boss_token)
+                    self.intro_queued.add(boss_token)
         self.change_mode("playing")
         self.begin_scene_fade()
         self.on_new_stage_expansion()
@@ -1266,11 +1498,13 @@ class Game(ExpeditionExpansion, LoadoutUI, VoyageSystems, SurvivalSystems):
         self.award_parts(4*(8 + self.stage.chapter * 3 + self.stage.number // 2 + (25 if self.stage.boss else 0)))
         self.score += 150 + self.stage.chapter * 50 + (600 if self.stage.boss else 0)
         self.best = max(self.best, self.score)
+        if self.stage.bonus:
+            self.arena.bonus_crates.clear()
         self.enemies.clear()
         self.bullets.clear()
         self.hostile_bullets.clear()
         self.danger_zones.clear()
-        self.clear_banner = 2.8
+        self.clear_banner = 10.0 if self.stage.boss else 2.8
         self.charge_time = 0
         self.beam_end = None
         self.audio.set_laser(False)
@@ -1291,7 +1525,7 @@ class Game(ExpeditionExpansion, LoadoutUI, VoyageSystems, SurvivalSystems):
             self.hostile_bullets.append(bullet)
 
     def hurt_player(self, damage=20, contact=False):
-        if (self.is_invulnerable or self.invincible > 0 or self.cloak_time > 0 or self.stage_cleared
+        if (self.in_trial or self.is_invulnerable or self.invincible > 0 or self.cloak_time > 0 or self.stage_cleared
                 or self.mode != "playing" or self.boost_left > 0 or self.boost_active_frame or contact and (self.dash_contact_frame or self.dash_remaining > 0)):
             return False
         self.shield_charge = 0.0
@@ -1318,6 +1552,11 @@ class Game(ExpeditionExpansion, LoadoutUI, VoyageSystems, SurvivalSystems):
         return True
 
     def destroy_enemy(self, enemy):
+        if getattr(enemy, "dummy", False):
+            enemy.respawn_timer = 1.6
+            self.burst(enemy.pos, enemy.color, 22, 1.1)
+            self.audio.play("explosion")
+            return
         self.heal_on_kill()
         self.score += enemy.value
         self.total_kills += 1
@@ -1325,14 +1564,14 @@ class Game(ExpeditionExpansion, LoadoutUI, VoyageSystems, SurvivalSystems):
         self.drop_xp(enemy.xp, enemy.pos)
         self.burst(enemy.pos, enemy.color, 18, 1.2)
         self.audio.play("explosion")
-        if enemy.kind == "splitter" and not enemy.fragment:
+        if ENEMY_TYPES[enemy.kind].get("splits_into") and not enemy.fragment:
             for offset in (-1, 1):
                 if sum(e.hp > 0 for e in self.enemies) >= 28:
                     break
                 if self.stage.boss and (sum(e.hp > 0 for e in self.enemies) >= 8 + self.stage.chapter * 2
                                         or self.total_spawned >= 1500):
                     break
-                self.spawn_enemy("drone", enemy.pos + Vec(offset * 23, 0), fragment=True)
+                self.spawn_enemy(ENEMY_TYPES[enemy.kind]["splits_into"], enemy.pos + Vec(offset * 23, 0), fragment=True)
                 if self.stage.boss:
                     self.total_spawned += 1
         if random.random() < .25 and len(self.pickups) < 120:
@@ -1351,6 +1590,10 @@ class Game(ExpeditionExpansion, LoadoutUI, VoyageSystems, SurvivalSystems):
         self.burst(crate.pos, crate.color, 24, .9)
         self.combat_rings.append([crate.pos.copy(), 48, .25, crate.color])
         self.audio.play("explosion")
+        if getattr(crate, "bonus", False):
+            from game.entities.salvage import reward_bonus
+            reward_bonus(self, crate)
+            return
         if getattr(crate, "rift", False):
             self.open_rift_cache(crate)
             return
@@ -1547,7 +1790,7 @@ class Game(ExpeditionExpansion, LoadoutUI, VoyageSystems, SurvivalSystems):
             chosen = tuple(self.settings["resolution"]) == size
             if rect.collidepoint(mouse) or chosen:
                 pygame.draw.rect(surface,(28,65,88),rect)
-            label = f"{size[0]} x {size[1]}" + (" / DESKTOP" if size==tuple(self.display.desktop_size) else "")
+            label = f"{size[0]} x {size[1]}" + (" (DESKTOP)" if size==tuple(self.display.desktop_size) else "")
             text(surface,label,FONT_SMALL,WHITE if chosen else CYAN,topleft=(rect.x+12,rect.y+5))
         text(surface,"SCROLL FOR MORE",FONT_TINY,MUTED,center=(box.right-99,box.bottom-10))
 
@@ -1596,7 +1839,7 @@ class Game(ExpeditionExpansion, LoadoutUI, VoyageSystems, SurvivalSystems):
         if self.health <= 0:
             self.health = self.max_health
         self.cheat_focus = None
-        self.cheat_status = "Changes apply immediately. ESC / H returns to the game."
+        self.cheat_status = "Changes apply immediately. Press H or ESC to return."
         if tab:
             self.cheat_tab = tab
         self.focus_code(False)
@@ -1657,14 +1900,14 @@ class Game(ExpeditionExpansion, LoadoutUI, VoyageSystems, SurvivalSystems):
 
     @staticmethod
     def cheat_level_rect(index):
-        return pygame.Rect(153 + (index % 10) * 72, 202 + (index // 10) * 50, 62, 40)
+        return pygame.Rect(153 + (index % 20) * 36, 202 + (index // 20) * 50, 32, 40)
 
     @staticmethod
     def cheat_station_rect(index):
-        return pygame.Rect(153 + index * 79, 477, 70, 32)
+        return pygame.Rect(153 + index * 38, 477, 34, 32)
 
     def select_cheat_station(self, completed):
-        if not self.cheat_enabled or completed not in range(5, 50, 5):
+        if not self.cheat_enabled or completed not in range(5, len(LEVELS), 5):
             return False
         self.cheat_focus = None
         pygame.key.stop_text_input()
@@ -1674,7 +1917,7 @@ class Game(ExpeditionExpansion, LoadoutUI, VoyageSystems, SurvivalSystems):
         self.start_level(completed - 1)
         self.stage_cleared = True
         self.completed_levels = completed
-        self.bosses_defeated = completed // 10
+        self.bosses_defeated = bosses_before(completed)
         self.lives = 3
         if self.boss:
             self.boss.hp = 0
@@ -1691,7 +1934,7 @@ class Game(ExpeditionExpansion, LoadoutUI, VoyageSystems, SurvivalSystems):
         self.perk_choices = []
         self.health = self.max_health
         self.shield = self.max_shield
-        self.bosses_defeated = index // 10
+        self.bosses_defeated = bosses_before(index)
         self.revive_cheat_expedition()
         self.start_level(index)
 
@@ -1724,16 +1967,16 @@ class Game(ExpeditionExpansion, LoadoutUI, VoyageSystems, SurvivalSystems):
                         self.select_hangar_ship(ship_id)
                         return
             elif self.cheat_tab == "levels":
-                for index in range(50):
+                for index in range(len(LEVELS)):
                     if self.cheat_level_rect(index).collidepoint(pos):
                         self.select_cheat_level(index)
                         return
-                for slot, completed in enumerate(range(5, 50, 5)):
+                for slot, completed in enumerate(range(5, len(LEVELS), 5)):
                     if self.cheat_station_rect(slot).collidepoint(pos):
                         self.select_cheat_station(completed)
                         return
                 if pygame.Rect(325, 522, 310, 34).collidepoint(pos):
-                    self.select_cheat_level(min(49, self.stage_index + 1))
+                    self.select_cheat_level(min(len(LEVELS) - 1, self.stage_index + 1))
 
     def handle_settings_event(self, event):
         if self.handle_resolution_dropdown(event):
@@ -1846,7 +2089,9 @@ class Game(ExpeditionExpansion, LoadoutUI, VoyageSystems, SurvivalSystems):
                 self.resolution_open = False
                 return
             if event.key == pygame.K_ESCAPE:
-                if self.mode == "confirm_new" and event.key == pygame.K_ESCAPE:
+                if self.in_trial:
+                    self.exit_trial()
+                elif self.mode == "confirm_new" and event.key == pygame.K_ESCAPE:
                     self.change_mode("main_menu")
                 elif self.mode == "settings":
                     self.close_settings()
@@ -1856,6 +2101,10 @@ class Game(ExpeditionExpansion, LoadoutUI, VoyageSystems, SurvivalSystems):
                     self.change_mode("rest")
                 else:
                     self.open_settings()
+                return
+        if self.in_trial and event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+            if self.settings_button.collidepoint(self.mouse_position(event.pos)):
+                self.exit_trial()
                 return
         if self.card_panels.handle(event):
             return
@@ -2001,14 +2250,22 @@ class Game(ExpeditionExpansion, LoadoutUI, VoyageSystems, SurvivalSystems):
         if self.mode != "playing" or self.xp < self.xp_needed:
             return
         self.xp -= self.xp_needed
+        old_max = self.max_health
+        old_armor_cap = self.armor_value()
         self.level += 1
         if self.level >= progression.MAX_LEVEL:
             self.xp = 0
             self.xp_gems.clear()
         self.xp_needed = self.xp_for_level(self.level)
+        self.sync_health(heal=False)
+        if self.max_health > old_max:
+            self.health = min(self.max_health, self.health + (self.max_health - old_max))
+        new_armor_cap = self.armor_value()
+        if new_armor_cap > old_armor_cap:
+            self.armor = min(new_armor_cap, self.armor + (new_armor_cap - old_armor_cap))
         self.level_banner = 1.8
         self.banner_title = f"LEVEL {self.level}"
-        self.banner_subtitle = "CHOOSE A SYSTEM / SKIP AVAILABLE"
+        self.banner_subtitle = "CHOOSE A SYSTEM"
         self.burst(self.player, GOLD, 25, 1)
         self.audio.play("level")
         if self.level % 10 == 0 and SHIPS[self.ship_id]["tier"] < 2:
@@ -2112,6 +2369,9 @@ class Game(ExpeditionExpansion, LoadoutUI, VoyageSystems, SurvivalSystems):
             return
         if bullet.life <= 0 or not self.arena.blocked(bullet.pos, bullet.radius):
             return
+        if hasattr(self.arena, "damage_terrain") and self.arena.damage_terrain(bullet.pos, bullet.damage, bullet.radius):
+            self.burst(bullet.pos, (255,185,104), 20, .8)
+            self.add_world_loot(bullet.pos, "credits", random.randint(4,12))
         if bullet.bounces <= 0 or self.arena.blocked(previous, bullet.radius):
             if bullet.source=="nova" and not self.at_station:
                 self.nova_chain(None,bullet)
@@ -2236,6 +2496,9 @@ class Game(ExpeditionExpansion, LoadoutUI, VoyageSystems, SurvivalSystems):
             return
         if self.mode != "playing":
             return
+        if hasattr(self.arena, "damage_terrain") and self.arena.damage_terrain(bullet.pos, bullet.damage, bullet.blast_radius):
+            self.burst(bullet.pos, (255,185,104), 20, .8)
+            self.add_world_loot(bullet.pos, "credits", random.randint(4,12))
         if victim is not None and hasattr(victim,"hp"):
             self.damage_target(victim, bullet.damage)
         self.area_damage(bullet.pos, bullet.damage * .65, bullet.blast_radius, exclude=victim)
@@ -2265,7 +2528,25 @@ class Game(ExpeditionExpansion, LoadoutUI, VoyageSystems, SurvivalSystems):
             return
         if self.ship_id=="tempest" and isinstance(target,(Enemy,Boss)) and target.stun_time>0:
             damage*=2
-        target.hp = max(0, target.hp - damage * (.5 if getattr(target, "protected", False) else 1))
+        factor = .5 if getattr(target, "protected", False) else 1
+        if isinstance(target, Enemy):
+            attack = ENEMY_TYPES[target.kind]["attack"]
+            if attack in ("shield", "custodian") and target.protected:
+                incoming = self.player - target.pos
+                factor = .2 if incoming.dot(target.facing) > incoming.length() * .4 else 1
+            if target.armor_hp > 0:
+                absorbed = min(target.armor_hp, damage)
+                target.armor_hp -= absorbed
+                damage -= absorbed
+                if target.armor_hp <= 0:
+                    self.combat_text(target.pos, "ARMOR BROKEN", GOLD)
+                    self.burst(target.pos, target.color, 24, .8)
+        elif isinstance(target, Boss):
+            if (target.skill in ("directional_guard", "absorber_window", "orbital_reversal")
+                    and .4 < target.skill_time < 1.9):
+                incoming = self.player - target.pos
+                factor = .25 if target.skill != "directional_guard" or incoming.dot(target.dash_direction)>0 else 1
+        target.hp = max(0, target.hp - damage * factor)
         self.audio.play("hit")
         if isinstance(target, SpaceDevice):
             self.space_devices.hit(self, target)
@@ -2284,13 +2565,18 @@ class Game(ExpeditionExpansion, LoadoutUI, VoyageSystems, SurvivalSystems):
             if target is self.boss:
                 self.heal_on_kill()
                 self.burst(target.pos, target.color, 75, 1.8)
-                total = 1800 + self.stage.chapter * 1200
+                total = target.definition["xp"]
                 for index in range(36):
                     self.drop_xp(max(1,total//36+int(index<total%36)), target.pos+Vec(30+index%5*13,0).rotate(index*137.5))
+                for enemy in list(self.enemies):
+                    if enemy.hp > 0:
+                        enemy.hp = 0
+                        enemy.fragment = True
+                        self.destroy_enemy(enemy)
                 self.hostile_bullets.clear()
                 self.danger_zones.clear()
-                self.audio.set_track("battle")
                 self.audio.play("explosion")
+                self.finish_level()
             else:
                 self.destroy_enemy(target)
 
@@ -2365,6 +2651,10 @@ class Game(ExpeditionExpansion, LoadoutUI, VoyageSystems, SurvivalSystems):
         self.burst(self.player, ship["color"], 15, .65)
 
     def update_weapons(self, dt, pressed=None):
+        if getattr(self, "jam_time", 0) > 0 and not self.at_station:
+            self.firing = False
+            self.audio.set_laser(False)
+            return
         ship = SHIPS[self.ship_id]
         if pressed is None:
             blocked = self.card_panels.blocks_fire()
@@ -2509,7 +2799,8 @@ class Game(ExpeditionExpansion, LoadoutUI, VoyageSystems, SurvivalSystems):
         if self.mode not in ("playing", "rest"):
             return
         self.introduce_ship(self.ship_id)
-        self.present_intro()
+        if not self.in_trial:
+            self.present_intro()
         if self.mode == "introduction":
             return
         self.phase_notice = max(0, self.phase_notice - min(dt, .1))
@@ -2529,9 +2820,11 @@ class Game(ExpeditionExpansion, LoadoutUI, VoyageSystems, SurvivalSystems):
             self.update_expansion(step)
             self.update_visual_heading(step)
             remaining -= step
-        self.present_intro()
+        if not self.in_trial:
+            self.present_intro()
 
     def update_step(self, dt):
+        self.combat_dt = dt
         for kind in self.buffs:
             self.buffs[kind] = max(0.0, self.buffs[kind] - dt)
         self.dash_contact_frame = False
@@ -2581,7 +2874,7 @@ class Game(ExpeditionExpansion, LoadoutUI, VoyageSystems, SurvivalSystems):
                 if self.stage_index == len(LEVELS) - 1:
                     if not self.settle_run(keep=True):
                         self.clear_banner = 1.0
-                        self.save_toast = "CARGO SAVE FAILED - CHECK WORKSHOP FILE / RETRYING"
+                        self.save_toast = "CARGO SAVE FAILED: RETRYING"
                         self.save_toast_timer = 3
                         return
                     self.change_mode("victory")
@@ -2595,6 +2888,8 @@ class Game(ExpeditionExpansion, LoadoutUI, VoyageSystems, SurvivalSystems):
             self.space_devices.update(dt, self)
             if self.mode != "playing":
                 return
+        if not self.in_trial:
+            self.environment.update(dt, self)
         self.update_support(dt)
         self.update_weapons(dt)
         if self.mode != "playing":
@@ -2612,14 +2907,11 @@ class Game(ExpeditionExpansion, LoadoutUI, VoyageSystems, SurvivalSystems):
         self.bullets = [bullet for bullet in self.bullets if bullet.life > 0]
 
         for enemy in self.enemies:
-            if enemy.hp > 0:
+            if enemy.hp > 0 or getattr(enemy, "dummy", False):
                 enemy.update(dt, self.player, self)
-        self.enemies = [enemy for enemy in self.enemies if enemy.hp > 0]
-        self.recall_distant_enemies()
-        wardens = [enemy for enemy in self.enemies if enemy.kind == "warden" and enemy.hp > 0]
-        for enemy in self.enemies:
-            enemy.protected = enemy.kind != "warden" and any(
-                (enemy.pos - warden.pos).length_squared() < 145 ** 2 for warden in wardens)
+        self.enemies = [enemy for enemy in self.enemies if enemy.hp > 0 or getattr(enemy, "dummy", False)]
+        if not self.in_trial:
+            self.recall_distant_enemies()
 
         for hostile in self.hostile_bullets:
             hostile.update(dt, self.arena)
@@ -2681,7 +2973,7 @@ class Game(ExpeditionExpansion, LoadoutUI, VoyageSystems, SurvivalSystems):
         if self.invincible <= 0 and not self.is_invulnerable:
             for enemy in self.enemies:
                 if (self.player - enemy.pos).length_squared() < (self.player_radius + enemy.radius - 3) ** 2:
-                    self.hurt_player((28 if enemy.kind in ("tank", "charger") else 20) * (1 + self.stage_index * .025) * (1.5 if enemy.elite else 1), contact=True)
+                    self.hurt_player(ENEMY_TYPES[enemy.kind]["damage"] * (1 + self.stage_index * .013) * (1.5 if enemy.elite else 1), contact=True)
                     away = enemy.pos - self.player
                     if away.length_squared() > 0:
                         enemy.pos += away.normalize() * 45
@@ -2689,14 +2981,17 @@ class Game(ExpeditionExpansion, LoadoutUI, VoyageSystems, SurvivalSystems):
 
         for hostile in self.hostile_bullets:
             if (hostile.pos - self.player).length_squared() < (hostile.radius + self.player_radius) ** 2:
-                self.hurt_player(hostile.damage)
+                if self.hurt_player(hostile.damage) and hostile.status == "radiation":
+                    self.environment.radiate(self)
                 hostile.life = 0
         if (self.boss is not None and self.boss.hp > 0
                 and (self.boss.pos - self.player).length_squared() < (self.boss.radius + self.player_radius) ** 2):
             self.hurt_player(35 * (1 + self.stage_index * .025), contact=True)
-        if (self.arena.dangerous(self.player, self.player_radius, self.stage_timer)
-                or any(zone.hits(self.player, self.player_radius) for zone in self.danger_zones)):
+        if self.arena.dangerous(self.player, self.player_radius, self.stage_timer):
             self.hurt_player()
+        hazards = [zone.damage for zone in self.danger_zones if zone.hits(self.player, self.player_radius)]
+        if hazards:
+            self.hurt_player(max(hazards) * (1 + self.stage_index * .008))
         if self.mode != "playing":
             return
 
@@ -2847,6 +3142,62 @@ class Game(ExpeditionExpansion, LoadoutUI, VoyageSystems, SurvivalSystems):
         if self.invincible > 0:
             pygame.draw.circle(surface, BLUE, center, self.player_radius + 13, 1)
 
+    def draw_edge_warnings(self, surface, camera):
+        if self.in_trial or self.mode not in ("playing", "rest"):
+            return
+        width, height = surface.get_size()
+        view_w, view_h = self.world_view_size()
+        screen_rect = pygame.Rect(0, 0, view_w, view_h)
+        center = Vec(width / 2, height / 2)
+        pulse = 0.65 + 0.35 * math.sin(self.elapsed * 10)
+
+        def draw_edge_marker(world_pos, size=7, label_text=None, urgent=False):
+            rel_view = Vec(world_pos) - camera
+            if screen_rect.collidepoint(rel_view):
+                return
+            delta = rel_view - Vec(view_w / 2, view_h / 2)
+            dist = delta.length()
+            if dist < 1e-6:
+                return
+            margin = 24 if label_text else 15
+            half_w = max(16, width / 2 - margin)
+            half_h = max(16, height / 2 - margin)
+            t = min(
+                (half_w / abs(delta.x)) if abs(delta.x) > 1e-6 else 1e9,
+                (half_h / abs(delta.y)) if abs(delta.y) > 1e-6 else 1e9,
+            )
+            edge = center + delta * t
+            direction = delta / dist
+            blink = urgent and int(self.elapsed * 9) % 2 == 1
+            color = (255, 130, 140) if blink else (255, 58, 76)
+            proximity = max(0.55, min(1.0, 1.25 - dist / 1800))
+            glow_radius = round((size + 6) * (0.85 + 0.3 * pulse))
+            glow(surface, edge, (255, 45, 65), glow_radius, round((120 if urgent else 85) * proximity))
+            tip = edge + direction * size
+            back = edge - direction * (size * 0.72)
+            side = direction.rotate(90) * (size * 0.75)
+            pygame.draw.polygon(surface, color, [tip, back + side, back - side])
+            pygame.draw.polygon(surface, (255, 225, 230), [tip, back + side, back - side], 1)
+            if label_text:
+                text_pos = edge - direction * (size + 18)
+                text_pos.x = max(36, min(width - 36, text_pos.x))
+                text_pos.y = max(18, min(height - 18, text_pos.y))
+                text(surface, label_text, FONT_TINY, color, center=text_pos)
+
+        if self.at_station:
+            if getattr(self, "police_active", False):
+                draw_edge_marker(self.police_pos, size=11, label_text="POLICE", urgent=True)
+            return
+
+        for enemy in self.enemies:
+            if enemy.hp <= 0:
+                continue
+            is_mini = getattr(enemy, "miniboss", False)
+            marker_size = 9 if (is_mini or getattr(enemy, "elite", False)) else 6
+            draw_edge_marker(enemy.pos, size=marker_size, urgent=is_mini)
+        if self.boss is not None and self.boss.hp > 0:
+            draw_edge_marker(self.boss.pos, size=12, label_text="BOSS", urgent=True)
+
     def draw_hud(self, surface):
         width, height = surface.get_size()
         def meter(y, value, maximum, color, label):
@@ -2861,56 +3212,99 @@ class Game(ExpeditionExpansion, LoadoutUI, VoyageSystems, SurvivalSystems):
         meter(12, self.health, self.max_health, (44, 139, 91) if self.health > self.max_health * .3 else (176, 38, 61),
               f"HP {math.ceil(self.health)}/{math.ceil(self.max_health)}")
         meter(36, self.armor, self.armor_value(), (42, 94, 161),
-              f"ARMOR {math.ceil(self.armor)}/{self.armor_value()} / BLOCK {min(100, math.floor(self.armor))}%")
-        meter(60, self.xp_needed if self.level >= progression.MAX_LEVEL else self.xp, self.xp_needed, (139, 107, 36),
-              f"XP LV {self.level}/25 " + ("MAX" if self.level >= progression.MAX_LEVEL else f"{self.xp}/{self.xp_needed}"))
-        meter(84, self.energy, self.energy_capacity(), (33, 118, 151), f"ENERGY {self.energy:.0f}/{self.energy_capacity():g}" + (" / RECHARGING" if self.energy_lock else ""))
+              f"ARMOR {math.ceil(self.armor)}/{self.armor_value()} ({min(100, math.floor(self.armor))}% BLOCK)")
+        meter(60, self.energy, self.energy_capacity(), (33, 118, 151), f"ENERGY {self.energy:.0f}/{self.energy_capacity():g}" + (" (RECHARGING)" if self.energy_lock else ""))
+        if self.in_trial:
+            ship = SHIPS[self.ship_id]
+            dps = sum(d for t, d in self.trial_hits if self.elapsed - t <= 3.0) / 3.0
+            badge = pygame.Rect(0, 12, 300, 68)
+            badge.centerx = width // 2
+            back = pygame.Surface(badge.size, pygame.SRCALPHA)
+            back.fill((10, 24, 42, 200))
+            surface.blit(back, badge.topleft)
+            pygame.draw.rect(surface, CYAN, badge, 2, border_radius=8)
+            text(surface, f"TRAINING RANGE: {ship['name']}", FONT_TINY, ship["color"], center=(badge.centerx, badge.y + 18))
+            text(surface, f"DPS: {dps:,.1f}", FONT_MED, GOLD, center=(badge.centerx, badge.y + 46))
+            self.arena.draw_radar(surface, self.player, self)
+            self.button(surface, self.settings_button, "ESC: EXIT TRIAL", GOLD, small=True, screen_space=True)
+            return
         ship = SHIPS[self.ship_id]
         right = width - 22
-        for label, y, color in ((ship["name"], 12, ship["color"]), (f"SCORE {self.score:,} / LIVES {self.lives}/3", 37, WHITE),
-                                 (f"CREDITS {self.wallet()} / RUN +{self.currency}", 60, GOLD)):
+        level_label = f"LEVEL: {self.level} (MAX)" if self.level >= progression.MAX_LEVEL else f"LEVEL: {self.level}"
+        for label, y, color in (
+                (ship["name"], 10, ship["color"]),
+                (level_label, 32, GOLD if self.level >= progression.MAX_LEVEL else CYAN),
+                (f"SCORE: {self.score:,}", 52, WHITE),
+                (f"LIVES: {self.lives}/3", 72, WHITE),
+                (f"CREDITS: {self.wallet():,}", 92, GOLD),
+                (f"RUN: +{self.currency:,}", 112, GOLD)):
             image = FONT_SMALL.render(label, True, color)
             shadow = FONT_SMALL.render(label, True, (2, 7, 16))
             surface.blit(shadow, (right - image.get_width() + 1, y + 2))
             surface.blit(image, (right - image.get_width(), y))
-        label = f"REST STATION {self.completed_levels // 5} / E: INTERACT" if self.at_station else f"CH {self.stage.chapter + 1} / SECTION {self.stage_index + 1:02d}/50"
+        label = f"REST STATION {self.completed_levels // 5}" if self.at_station else f"CH {self.stage.chapter + 1}: SECTION {self.stage_index + 1:03d}/100"
         image = FONT_TINY.render(label, True, CYAN)
-        surface.blit(FONT_TINY.render(label, True, (2, 7, 16)), (right - image.get_width() + 1, 87))
-        surface.blit(image, (right - image.get_width(), 85))
+        surface.blit(FONT_TINY.render(label, True, (2, 7, 16)), (right - image.get_width() + 1, 137))
+        surface.blit(image, (right - image.get_width(), 135))
         if self.at_station:
-            text(surface, "E: HANGAR / TRADE AT SHIPS / DEPART STRAIGHT SOUTH", FONT_TINY, GOLD,
+            text(surface, "E: HANGAR, TRADE OR DEPART SOUTH", FONT_TINY, GOLD,
                  center=(width // 2, height - 112))
-            self.arena.draw_radar(surface, self.player)
+        self.arena.draw_radar(surface, self.player, self)
         if not self.at_station:
             remaining = max(0, progression.wave_budget(self.stage) - self.total_spawned) + sum(e.hp > 0 for e in self.enemies)
-            label = (f"BOSS PHASE {2 if self.boss and self.boss.phase2 else 1} / {len(self.enemies)} ADDS" + (f" / NEXT {self.boss_summon:.1f}s" if self.boss and self.boss.hp > 0 and not self.enemies else "")) if self.stage.boss else f"WAVE {self.wave + 1}/3 / {remaining} HOSTILES LEFT"
+            label = (f"BOSS ADDS: {len(self.enemies)}" + (f" (NEXT {self.boss_summon:.1f}s)" if self.boss and self.boss.hp > 0 and not self.enemies else "")) if self.stage.boss else f"WAVE {self.wave + 1}/{self.stage.waves}: {remaining} HOSTILES"
+            if self.stage.bonus:
+                label = "GOLDEN SALVAGE: SHOOT SUPPLIES"
             if self.stage_cleared:
-                label = "SECTION SECURED / TRANSITIONING"
+                label = "SECTION SECURED"
             image = FONT_TINY.render(label, True, GOLD)
-            surface.blit(FONT_TINY.render(label, True, (2, 7, 16)), (right - image.get_width() + 1, 107))
-            surface.blit(image, (right - image.get_width(), 105))
+            surface.blit(FONT_TINY.render(label, True, (2, 7, 16)), (right - image.get_width() + 1, 155))
+            surface.blit(image, (right - image.get_width(), 153))
+        # Thin full-width horizontal XP progress bar flush along the bottom edge (no text).
+        xp_bar = pygame.Rect(0, height - 7, width, 7)
+        pygame.draw.rect(surface, (18, 26, 40), xp_bar)
+        xp_ratio = 1.0 if self.level >= progression.MAX_LEVEL else max(0.0, min(1.0, self.xp / max(1, self.xp_needed)))
+        xp_fill_w = round(width * xp_ratio)
+        if xp_fill_w > 0:
+            pygame.draw.rect(surface, (232, 182, 54), (0, height - 7, xp_fill_w, 7))
+            pygame.draw.line(surface, (255, 232, 132), (0, height - 7), (xp_fill_w - 1, height - 7), 1)
+        if self.stage.bonus and not self.at_station and not self.stage_cleared:
+            remaining_time = max(0.0, self.stage.duration - self.stage_timer)
+            seconds = max(0, math.ceil(remaining_time))
+            urgent = seconds <= 10
+            accent = RED if (urgent and int(self.elapsed * 6) % 2 == 0) else GOLD
+            panel = pygame.Rect(0, 12, 184, 78)
+            panel.centerx = width // 2
+            backdrop = pygame.Surface(panel.size, pygame.SRCALPHA)
+            backdrop.fill((28, 20, 8, 195))
+            surface.blit(backdrop, panel.topleft)
+            pygame.draw.rect(surface, accent, panel, 2, border_radius=8)
+            text(surface, "GOLDEN SALVAGE", FONT_TINY, GOLD, center=(panel.centerx, panel.y + 15))
+            text(surface, f"{seconds:02d}s", FONT_TIMER, accent, center=(panel.centerx, panel.y + 45))
+            bar = pygame.Rect(panel.x + 14, panel.bottom - 12, panel.width - 28, 5)
+            pygame.draw.rect(surface, (62, 48, 22), bar, border_radius=3)
+            fill = bar.copy()
+            fill.width = max(0, round(bar.width * min(1.0, remaining_time / max(1.0, self.stage.duration))))
+            if fill.width:
+                pygame.draw.rect(surface, accent, fill, border_radius=3)
         shield_x = 345
         for index in range(self.max_shield):
             pygame.draw.circle(surface, BLUE if index < self.shield else (43, 55, 75), (shield_x + index * 19, 24), 6, 2)
         if self.cheat_unlocked:
-            pygame.draw.rect(surface,(92,76,30),(width-329,height-34,178,25),1,border_radius=5)
-            text(surface,"CHEAT CONTROL / H",FONT_TINY,GOLD,center=(width-240,height-21))
-        self.button(surface, self.settings_button, "ESC SETTINGS", CYAN, small=True, screen_space=True)
+            pygame.draw.rect(surface,(92,76,30),(width-329,height-40,178,25),1,border_radius=5)
+            text(surface,"H: CHEAT CONTROL",FONT_TINY,GOLD,center=(width-240,height-27))
+        self.button(surface, self.settings_button, "ESC: SETTINGS", CYAN, small=True, screen_space=True)
         if self.boss is not None and self.boss.hp > 0 and not self.at_station:
             boss = self.boss
             rect = pygame.Rect(0,151,min(width-64,760),26)
             rect.centerx=width//2
-            text(surface, boss.name + (" / PHASE 2" if boss.phase2 else " / PHASE 1"),
-                 FONT_SMALL, RED if boss.phase2 else boss.color, center=(width // 2, 136))
+            text(surface, boss.name, FONT_SMALL, RED if boss.phase2 else boss.color, center=(width // 2, 136))
             pygame.draw.rect(surface, (52, 26, 42), rect, border_radius=5)
             fill = rect.copy()
             fill.width = max(0, round(rect.width * boss.hp / boss.max_hp))
             if fill.width:
                 pygame.draw.rect(surface, boss.color, fill, border_radius=5)
             pygame.draw.rect(surface,boss.color,rect,2,border_radius=5)
-            for step in range(1,10):
-                x=rect.x+rect.width*step//10
-                pygame.draw.line(surface,(30,22,39),(x,rect.y+4),(x,rect.bottom-4),1)
             text(surface, SKILL_NAMES.get(boss.skill, "INCOMING"), FONT_TINY, GOLD, center=(width // 2, 192))
 
     def draw_info_panel(self, surface):
@@ -2926,17 +3320,17 @@ class Game(ExpeditionExpansion, LoadoutUI, VoyageSystems, SurvivalSystems):
         camera = self.camera
         if self.docked:
             full = self.health >= self.max_health and self.armor >= self.armor_value() and self.energy >= self.energy_capacity()
-            status = ("ENTERING HANGAR..." if self.dock_anim else "FULLY CHARGED / READY TO UNDOCK" if full
-                      else "IN HANGAR / RECHARGING")
+            status = ("ENTERING HANGAR..." if self.dock_anim else "FULLY CHARGED: READY TO UNDOCK" if full
+                      else "IN HANGAR: RECHARGING")
             placard = pygame.Surface((580, 76), pygame.SRCALPHA)
             pygame.draw.rect(placard, (5, 16, 29, 222), placard.get_rect(), border_radius=10)
             pygame.draw.rect(placard, (60, 126, 123, 200), placard.get_rect(), 1, border_radius=10)
             surface.blit(placard, -camera + Vec(-290, 42))
             text(surface, status, FONT_MED, GREEN, center=-camera + Vec(0, 65))
-            text(surface, "E: UNDOCK / HP +8 / ARMOR +12 / ENERGY +8 PER SECOND", FONT_TINY, WHITE,
+            text(surface, "E: UNDOCK (HP +8, ARMOR +12, ENERGY +8 PER SEC)", FONT_TINY, WHITE,
                  center=-camera + Vec(0, 96))
         else:
-            text(surface, "SERVICE HANGAR / E TO ENTER", FONT_TINY, GREEN,
+            text(surface, "E: ENTER SERVICE HANGAR", FONT_TINY, GREEN,
                  center=RestWorld.ENTRANCE - camera + Vec(0, 75))
             if (self.player - RestWorld.ENTRANCE).length_squared() < 120 ** 2:
                 text(surface, "E: DOCK AND RECHARGE", FONT_SMALL, WHITE,
@@ -2945,7 +3339,7 @@ class Game(ExpeditionExpansion, LoadoutUI, VoyageSystems, SurvivalSystems):
             text(surface, ("ENGINEER", "SALVAGE BROKER", "CORE DEALER", "EXPEDITION MERCHANT")[index], FONT_SMALL, GOLD,
                  center=pos - camera + Vec(0, 83 if index<3 else 163))
             if not self.docked and (self.player - pos).length_squared() < (124 if index<3 else 170) ** 2:
-                text(surface, "E: TRADE SHIP PARTS" if index<3 else "E: SERUMS / TRAPS", FONT_TINY, WHITE, center=pos - camera + Vec(0, 104 if index<3 else 184))
+                text(surface, "E: TRADE SHIP PARTS" if index<3 else "E: SERUMS & TRAPS", FONT_TINY, WHITE, center=pos - camera + Vec(0, 104 if index<3 else 184))
         text(surface, "E: DEPART TO NEXT SECTION", FONT_TINY, CYAN, center=RestWorld.GATE - camera + Vec(0, 49))
 
     def draw_station_shop(self, surface):
@@ -2965,7 +3359,7 @@ class Game(ExpeditionExpansion, LoadoutUI, VoyageSystems, SurvivalSystems):
         for kind, remaining in self.buffs.items():
             if remaining <= 0:
                 continue
-            rect = pygame.Rect(surface.get_width() - 188, 118 + row * 35, 170, 29)
+            rect = pygame.Rect(surface.get_width() - 188, 176 + row * 35, 170, 29)
             color = PICKUPS[kind]["color"]
             pygame.draw.rect(surface, (7, 19, 33), rect, border_radius=5)
             pygame.draw.rect(surface, tuple(channel // 2 for channel in color), rect, 1, border_radius=5)
@@ -2990,11 +3384,8 @@ class Game(ExpeditionExpansion, LoadoutUI, VoyageSystems, SurvivalSystems):
         surface = surface.subsurface(self.display.ui_rect())
         pygame.draw.circle(surface, (22, 50, 68), (672, 334), 213, 1)
         pygame.draw.circle(surface, (16, 37, 54), (672, 334), 268, 1)
-        text(surface, "NEON", FONT_TITLE, CYAN, topleft=(108, 76))
-        text(surface, "SIEGE", FONT_TITLE, WHITE, topleft=(300, 76))
-        text(surface, "CAMPAIGN COMMAND", FONT_MED, MUTED, topleft=(115, 160))
-        text(surface, "5 CHAPTERS / INFINITE WORLD / 13 WARSHIPS", FONT_TINY, CYAN, topleft=(115, 203))
-        text(surface, "SELECT OPERATION", FONT_TINY, MUTED, topleft=(115, 239))
+        text(surface, "NEON", FONT_TITLE, CYAN, topleft=(108, 108))
+        text(surface, "SIEGE", FONT_TITLE, WHITE, topleft=(300, 108))
         labels = {"new_game": "NEW GAME", "continue": "CONTINUE", "workshop": "WORKSHOP", "codex": "ENCOUNTER ARCHIVE", "upgrade_index": "UPGRADE INDEX", "settings": "SETTINGS", "quit": "QUIT"}
         for index, (name, rect) in enumerate(self.menu_buttons.items()):
             enabled = name != "continue" or self.save_data is not None
@@ -3016,19 +3407,17 @@ class Game(ExpeditionExpansion, LoadoutUI, VoyageSystems, SurvivalSystems):
         if run:
             stage = LEVELS[run["stage_index"]]
             text(surface, SHIPS[ship_id]["name"], FONT_MED, SHIPS[ship_id]["color"], center=(672, 383))
-            text(surface, f"CH {stage.chapter + 1}  /  LEVEL {stage.number:02d}  /  SHIP LV {run['level']}",
+            text(surface, f"CH {stage.chapter + 1}: LEVEL {stage.number:02d} (SHIP LV {run['level']})",
                  FONT_TINY, WHITE, center=(672, 414))
-            text(surface, f"SCORE {run['score']:,} / XP LV {run['level']}/25", FONT_TINY, MUTED, center=(672, 439))
+            text(surface, f"SCORE: {run['score']:,}   XP LV {run['level']}/25", FONT_TINY, MUTED, center=(672, 439))
             stamp = self.save_data["saved_at"].replace("T", " ")[:16]
             text(surface, "SAVED " + stamp + " (UTC+7)", FONT_TINY, MUTED, center=(672, 473))
         else:
             text(surface, "NO SAVED CAMPAIGN", FONT_SMALL, MUTED, center=(672, 397))
             text(surface, "Start New Game to create your first save.", FONT_TINY, MUTED, center=(672, 435))
             text(surface, "Rest stations or Retreat create checkpoints.", FONT_TINY, MUTED, center=(672, 472))
-        text(surface, "UP / DOWN TO NAVIGATE  /  ENTER TO SELECT  /  F11 FULLSCREEN", FONT_TINY,
-             MUTED, center=(480, 562))
-        text(surface, self.menu_status or "NEON SIEGE  -  THE FRONTIER IS WAITING", FONT_TINY,
-             ORANGE if self.menu_status else CYAN, center=(480, 590))
+        if self.menu_status:
+            text(surface, self.menu_status, FONT_TINY, ORANGE, center=(480, 588))
 
     def draw_settings(self, surface):
         panel = pygame.Rect(120, 24, 720, 592)
@@ -3036,7 +3425,7 @@ class Game(ExpeditionExpansion, LoadoutUI, VoyageSystems, SurvivalSystems):
         pygame.draw.rect(surface, (48, 107, 138), panel, 2, border_radius=18)
         text(surface, "SETTINGS", FONT_BIG, CYAN, center=(480, 65))
         paused = self.settings_return_mode not in ("main_menu", "confirm_new", "workshop", "over", "victory")
-        text(surface, ("BATTLE PAUSED" if paused else "OPTIONS") + " / ESC TO RETURN",
+        text(surface, ("BATTLE PAUSED" if paused else "OPTIONS") + " - ESC: RETURN",
              FONT_TINY, MUTED, center=(480, 108))
         for key, label in (("volume", "MASTER VOLUME"), ("game_volume", "GAME VOLUME"), ("music_volume", "MUSIC VOLUME")):
             slider = self.controls[key]
@@ -3056,10 +3445,10 @@ class Game(ExpeditionExpansion, LoadoutUI, VoyageSystems, SurvivalSystems):
         for key, label in (("speed_down", "-"), ("speed_up", "+")):
             self.button(surface, self.controls[key], label)
         resolution = self.settings["resolution"]
-        self.button(surface,self.controls["resolution"],f"{resolution[0]} x {resolution[1]}" + (" / WINDOW SIZE" if self.settings["fullscreen"] else "") + "    v",CYAN,small=True)
-        self.button(surface, self.controls["fullscreen"], "ON / F11" if self.settings["fullscreen"] else "OFF / F11", small=True)
+        self.button(surface,self.controls["resolution"],f"{resolution[0]} x {resolution[1]}" + (" (WINDOW)" if self.settings["fullscreen"] else "") + "    v",CYAN,small=True)
+        self.button(surface, self.controls["fullscreen"], "ON" if self.settings["fullscreen"] else "OFF", small=True)
         self.button(surface, self.controls["borderless"],
-                    "ON / FULLSCREEN WINDOW" if self.settings["borderless"] else "OFF / EXCLUSIVE FULLSCREEN", small=True)
+                    "ON (WINDOWED)" if self.settings["borderless"] else "OFF (EXCLUSIVE)", small=True)
         text(surface, f"{self.settings['game_speed']:g} x", FONT_MED, GOLD, center=(570, 379))
         rect = self.controls["code"]
         pygame.draw.rect(surface, (6, 15, 31), rect, border_radius=7)
@@ -3070,8 +3459,8 @@ class Game(ExpeditionExpansion, LoadoutUI, VoyageSystems, SurvivalSystems):
         text(surface,"NOW PLAYING: "+getattr(self.audio,"track_title","AUDIO UNAVAILABLE"),FONT_TINY,MUTED,center=(480,474))
         status = self.settings_status if self.audio.available else "Audio device unavailable. Other settings still work."
         text(surface, status, FONT_TINY, MUTED, center=(480, 508))
-        self.button(surface, self.controls["back"], "BACK / ESC", small=True)
-        self.button(surface, self.controls["main_menu"], "RETREAT / KEEP LOOT" if self.has_run and self.settings_return_mode in savegame.RUN_MODES else "MAIN MENU", GOLD, small=True)
+        self.button(surface, self.controls["back"], "BACK", small=True)
+        self.button(surface, self.controls["main_menu"], "RETREAT" if self.has_run and self.settings_return_mode in savegame.RUN_MODES else "MAIN MENU", GOLD, small=True)
         if self.resolution_open:
             self.draw_resolution_dropdown(surface)
 
@@ -3080,7 +3469,7 @@ class Game(ExpeditionExpansion, LoadoutUI, VoyageSystems, SurvivalSystems):
         pygame.draw.rect(surface, (12, 22, 42), panel, border_radius=18)
         pygame.draw.rect(surface, GOLD, panel, 2, border_radius=18)
         text(surface, "CHEAT CONTROL", FONT_BIG, GOLD, center=(480, 78))
-        text(surface, "H / ESC TO RETURN  |  ACCESS CODE ACCEPTED / LIVE STAT OVERRIDES",
+        text(surface, "ACCESS CODE ACCEPTED: LIVE STAT OVERRIDES",
              FONT_TINY, MUTED, center=(480, 114))
         for name, rect in self.cheat_tabs.items():
             self.button(surface, rect, {"stats": "COMBAT STATS", "ships": "ALL 13 WARSHIPS", "levels": "LEVEL SELECT"}[name],
@@ -3094,27 +3483,27 @@ class Game(ExpeditionExpansion, LoadoutUI, VoyageSystems, SurvivalSystems):
                 pygame.draw.rect(surface, (22, 40, 62), card, border_radius=8)
                 pygame.draw.rect(surface, WHITE if hovered else GOLD if ship_id == self.ship_id else ship["color"],
                                  card, 2, border_radius=8)
-                text(surface, f"TIER {ship['tier']}" + (" / ACTIVE" if ship_id == self.ship_id else ""),
+                text(surface, f"TIER {ship['tier']}" + (" (ACTIVE)" if ship_id == self.ship_id else ""),
                      FONT_TINY, GOLD if ship_id == self.ship_id else MUTED, center=(card.centerx, card.y + 12))
                 self.draw_ship(surface, (card.centerx, card.y + 46), ship_id, -math.pi / 2, .7)
                 text(surface, ship["name"], FONT_TINY, ship["color"], center=(card.centerx, card.y + 83))
-                text(surface, f"HP {ship['max_health']} / {ship['mode'].upper()}", FONT_TINY, WHITE,
+                text(surface, f"HP {ship['max_health']} - {ship['mode'].upper()}", FONT_TINY, WHITE,
                      center=(card.centerx, card.y + 101))
         else:
             for chapter in range(5):
                 text(surface, f"CH {chapter + 1}", FONT_SMALL, CHAPTERS[chapter]["color"], topleft=(69, 214 + chapter * 50))
-                for level in range(10):
-                    index = chapter * 10 + level
+                for level in range(20):
+                    index = chapter * 20 + level
                     rect = self.cheat_level_rect(index)
-                    self.button(surface, rect, "BOSS" if level == 9 else f"{level + 1:02d}",
+                    self.button(surface, rect, "B1" if level == 9 else "B2" if level == 19 else f"{level + 1:02d}",
                                 GOLD if index == self.stage_index else CHAPTERS[chapter]["color"], small=True)
-            text(surface, "REST STATIONS / AFTER SECTION", FONT_TINY, CYAN, topleft=(153, 458))
-            for slot, completed in enumerate(range(5, 50, 5)):
+            text(surface, "REST STATIONS (AFTER SECTION)", FONT_TINY, CYAN, topleft=(153, 458))
+            for slot, completed in enumerate(range(5, len(LEVELS), 5)):
                 self.button(surface, self.cheat_station_rect(slot), f"{completed:02d}", CYAN, small=True)
             self.button(surface, pygame.Rect(325, 522, 310, 34), "SKIP CURRENT LEVEL", GOLD)
         if self.cheat_tab != "ships":
             text(surface, self.cheat_status, FONT_TINY, MUTED, center=(480, 544 if self.cheat_tab == "stats" else 185))
-        self.button(surface, self.hangar_back_button, "BACK / H / ESC", GOLD)
+        self.button(surface, self.hangar_back_button, "BACK", GOLD)
 
     def draw_campaign_overlay(self, surface):
         theme = CHAPTERS[self.stage.chapter]
@@ -3122,7 +3511,7 @@ class Game(ExpeditionExpansion, LoadoutUI, VoyageSystems, SurvivalSystems):
         panel = pygame.Rect(100, 111, 760, 465)
         pygame.draw.rect(surface, (12, 22, 42), panel, border_radius=20)
         pygame.draw.rect(surface, color, panel, 2, border_radius=20)
-        text(surface, f"CHAPTER {self.stage.chapter + 1}/5  /  LEVEL {self.stage.number:02d}/10",
+        text(surface, f"CHAPTER {self.stage.chapter + 1}/5 - LEVEL {self.stage.number:02d}/20",
              FONT_SMALL, color, center=(480, 80))
         if self.mode == "intel":
             kind = self.pending_intel[0]
@@ -3134,46 +3523,46 @@ class Game(ExpeditionExpansion, LoadoutUI, VoyageSystems, SurvivalSystems):
             preview.draw(surface)
             for index, line in enumerate(data["intel"]):
                 wrapped_text(surface, line, FONT_SMALL, WHITE, (480, 365 + index * 39), 660, 20)
-            self.button(surface, self.continue_button, "UNDERSTOOD  /  ENTER", data["color"])
+            self.button(surface, self.continue_button, "UNDERSTOOD", data["color"])
         elif self.mode == "briefing":
-            title = theme["boss"] if self.stage.boss else theme["name"]
+            title = self.boss.name if self.stage.boss else theme["name"]
             text(surface, title, FONT_BIG, color, center=(480, 162))
             text(surface, "BOSS ENCOUNTER" if self.stage.boss else self.stage.map_name,
                  FONT_SMALL, GOLD, center=(480, 212))
             if self.stage.boss:
-                preview = Boss(self.stage.chapter)
+                preview = Boss(self.stage.chapter, self.stage.boss_rank)
                 preview.pos = Vec(262, 329)
                 preview.draw(surface)
                 text(surface, "REPEATING ATTACK SEQUENCE", FONT_TINY, MUTED, topleft=(405, 250))
-                for index, skill in enumerate(theme["skills"]):
+                for index, skill in enumerate(preview.definition["skills"]):
                     text(surface, f"{index + 1}. {SKILL_NAMES[skill]}", FONT_SMALL, WHITE,
                          topleft=(405, 279 + index * 29))
                 text(surface, "WARNING MARKERS APPEAR BEFORE MAJOR ATTACKS", FONT_TINY, GOLD, center=(480, 460))
-                text(surface, "Destroy the boss AND reinforcements. Enraged below half HP.", FONT_TINY,
+                text(surface, "Defeat the boss to clear the sector. " + ("One phase, 3 skills." if self.stage.boss_rank==1 else "Phase 2 below 50%, 5 skills."), FONT_TINY,
                      MUTED, center=(480, 483))
             else:
                 wrapped_text(surface, theme["rule"], FONT_SMALL, WHITE, (480, 267), 640)
-                text(surface, "9 SECTORS + 1 CHAPTER BOSS", FONT_MED, color, center=(480, 349))
-                text(surface, "Clear all 3 enemy waves. No survival timer can skip a sector.", FONT_SMALL,
+                text(surface, "20 SECTORS - 2 BOSSES - 2 BONUS LEVELS", FONT_MED, color, center=(480, 349))
+                text(surface, "Clear finite combat waves. Bonus salvage lasts 60 seconds.", FONT_SMALL,
                      MUTED, center=(480, 392))
-                text(surface, "3 lives per chapter. Clear a sector to repair 10% HP.", FONT_SMALL,
+                text(surface, "3 lives per chapter. Rest and checkpoint every 5 sectors.", FONT_SMALL,
                      MUTED, center=(480, 426))
                 text(surface, "A NEW ENEMY TYPE JOINS EACH CHAPTER", FONT_TINY, GOLD, center=(480, 466))
-            self.button(surface, self.continue_button, "ENGAGE  /  ENTER", color)
+            self.button(surface, self.continue_button, "ENGAGE", color)
         else:
             text(surface, "CHAPTER SECURED" if self.stage.boss else "SECTOR CLEAR", FONT_BIG,
                  GOLD if self.stage.boss else color, center=(480, 185))
             text(surface, theme["boss"] + " DESTROYED" if self.stage.boss else self.stage.map_name,
                  FONT_SMALL, WHITE, center=(480, 247))
-            text(surface, f"{self.completed_levels:02d} / 50 LEVELS COMPLETE", FONT_MED, color, center=(480, 313))
-            text(surface, "FULL REPAIR + SHIELD RESTORED" if self.stage.boss else "+10% HP / SHIELD RESTORED",
+            text(surface, f"{self.completed_levels:03d}/100 LEVELS COMPLETE", FONT_MED, color, center=(480, 313))
+            text(surface, "FULL REPAIR + SHIELD RESTORED" if self.stage.boss else "+10% HP & SHIELD RESTORED",
                  FONT_SMALL, GREEN, center=(480, 361))
-            next_stage = LEVELS[min(49, self.stage_index + 1)]
-            text(surface, f"NEXT: CH {next_stage.chapter + 1} / LEVEL {next_stage.number:02d}", FONT_SMALL,
+            next_stage = LEVELS[min(len(LEVELS) - 1, self.stage_index + 1)]
+            text(surface, f"NEXT: CH {next_stage.chapter + 1} - LEVEL {next_stage.number:02d}", FONT_SMALL,
                  WHITE, center=(480, 412))
             text(surface, f"Jumping in {max(1, math.ceil(self.intermission_timer))}...", FONT_SMALL,
                  MUTED, center=(480, 457))
-            self.button(surface, self.continue_button, "CONTINUE  /  ENTER", color)
+            self.button(surface, self.continue_button, "CONTINUE", color)
 
     def overlay(self, surface):
         darkness = pygame.Surface(surface.get_size(), pygame.SRCALPHA)
@@ -3191,8 +3580,8 @@ class Game(ExpeditionExpansion, LoadoutUI, VoyageSystems, SurvivalSystems):
             text(surface, "START NEW CAMPAIGN?", FONT_MED, GOLD, center=(480, 241))
             text(surface, "Unsecured run cargo will be lost.", FONT_SMALL, WHITE, center=(480, 296))
             text(surface, "Start from Chapter 1 with FALCON MK-I.", FONT_SMALL, MUTED, center=(480, 327))
-            self.button(surface, self.new_confirm_button, "START NEW / ENTER", PINK)
-            self.button(surface, self.new_cancel_button, "CANCEL / ESC", CYAN)
+            self.button(surface, self.new_confirm_button, "START NEW", PINK)
+            self.button(surface, self.new_cancel_button, "CANCEL", CYAN)
             return
 
         if self.mode == "workshop":
@@ -3230,9 +3619,9 @@ class Game(ExpeditionExpansion, LoadoutUI, VoyageSystems, SurvivalSystems):
                 text(surface, ship["mode"].upper(), FONT_TINY, MUTED, center=(card.centerx, card.y + 153))
                 stats = (f"DAMAGE {ship['damage']:g} x {max(1, ship['shots'])}",
                          f"RATE {1 / ship['fire_delay']:.1f}/s",
-                         f"HP {ship['max_health']} / ARMOR {ship['armor']}",
+                         f"HP: {ship['max_health']}  ARMOR: {ship['armor']}",
                          f"REACH {ship['melee_range']}" if ship["mode"] in ("melee", "fan") else
-                         "CHARGE DASH / 2s DELAY" if ship["mode"] == "dash" else
+                         "CHARGE DASH (2s)" if ship["mode"] == "dash" else
                          "AUTO HOMING MISSILES" if ship["missiles"] else
                          "HOLD & RELEASE" if ship["mode"] == "charge" else f"PIERCE {ship['pierce']}")
                 for row, line in enumerate(stats):
@@ -3244,8 +3633,8 @@ class Game(ExpeditionExpansion, LoadoutUI, VoyageSystems, SurvivalSystems):
                 wrapped_text(surface, "Unlock hulls with secured NPC parts in Workshop. Skip now; try at the next ten-level milestone.",
                              FONT_SMALL, WHITE, (480, 351), 610, 25)
             else:
-                text(surface, "ONLY CRAFTED HULLS / CLICK OR USE NUMBER KEYS", FONT_TINY, MUTED, center=(480, 542))
-            self.button(surface, self.evolution_skip_button, "SKIP / SPACE", CYAN, small=True)
+                text(surface, "ONLY CRAFTED HULLS: CLICK OR USE NUMBER KEYS", FONT_TINY, MUTED, center=(480, 542))
+            self.button(surface, self.evolution_skip_button, "SKIP", CYAN, small=True)
             return
 
         panel = pygame.Rect(WIDTH // 2 - 252, HEIGHT // 2 - 179, 504, 365)
@@ -3261,8 +3650,8 @@ class Game(ExpeditionExpansion, LoadoutUI, VoyageSystems, SurvivalSystems):
              center=(WIDTH // 2, HEIGHT // 2 - 46))
         text(surface, f"{self.score:,}", FONT_BIG, WHITE,
              center=(WIDTH // 2, HEIGHT // 2 - 4))
-        text(surface, "50 LEVELS / 5 BOSSES DEFEATED" if won else
-             f"CH {self.stage.chapter + 1} / LEVEL {self.stage.number:02d}  -  BEST {self.best:,}", FONT_SMALL, CYAN,
+        text(surface, "100 LEVELS - 10 BOSSES DEFEATED" if won else
+             f"CH {self.stage.chapter + 1}: LEVEL {self.stage.number:02d}  -  BEST: {self.best:,}", FONT_SMALL, CYAN,
              center=(WIDTH // 2, HEIGHT // 2 + 48))
 
         hovered = self.restart_button.collidepoint(self.ui_mouse_position())
@@ -3271,7 +3660,7 @@ class Game(ExpeditionExpansion, LoadoutUI, VoyageSystems, SurvivalSystems):
         text(surface, "PLAY AGAIN", FONT_MED, (10, 23, 41),
              center=self.restart_button.center)
         self.button(surface, self.end_menu_button, "MAIN MENU", GOLD)
-        text(surface, "R / ENTER: PLAY AGAIN   |   ESC / M: MENU", FONT_TINY, MUTED,
+        text(surface, "R: PLAY AGAIN   M: MENU", FONT_TINY, MUTED,
              center=(WIDTH // 2, HEIGHT // 2 + 165))
 
     def draw_cursor(self, surface):
@@ -3323,7 +3712,7 @@ class Game(ExpeditionExpansion, LoadoutUI, VoyageSystems, SurvivalSystems):
         if abs(self.zoom - 1) > .002:
             size = self.world_view_size()
             if self.world_layer is None or self.world_layer.get_size() != size:
-                self.world_layer = pygame.Surface(size).convert()
+                self.world_layer = pygame.Surface(size)
             surface = self.world_layer
         self.background(surface)
         camera = self.camera
@@ -3338,8 +3727,10 @@ class Game(ExpeditionExpansion, LoadoutUI, VoyageSystems, SurvivalSystems):
                 if in_view(device):
                     device.draw(surface, camera)
                     if (device.pos - self.player).length_squared() < 165 ** 2:
-                        text(surface, "ENERGY / E" if device.kind == "relay" else device.kind.upper(), FONT_TINY,
+                        text(surface, "E: ENERGY" if device.kind == "relay" else device.kind.upper(), FONT_TINY,
                              device.color, center=device.pos - camera + Vec(0, 36))
+        if not self.at_station and not self.in_trial:
+            self.environment.draw(surface, camera, self.stage_timer)
         self.draw_expansion_world(surface, camera)
         for medkit in self.medkits:
             if in_view(medkit):
@@ -3387,12 +3778,6 @@ class Game(ExpeditionExpansion, LoadoutUI, VoyageSystems, SurvivalSystems):
         for floater in self.floaters:
             if in_view(floater):
                 floater.draw(surface, camera)
-        if self.boss is not None and self.boss.hp > 0 and not in_view(self.boss):
-            direction = self.boss.pos - self.player
-            if direction.length_squared():
-                indicator = Vec(surface.get_size()) / 2 + direction.normalize() * (205 / max(.5, self.zoom))
-                pygame.draw.polygon(surface, RED, polygon_points(indicator, 3, 12, math.atan2(direction.y, direction.x)))
-                text(surface, "BOSS", FONT_TINY, RED, center=indicator + Vec(0, 22))
         if self.at_station and not self.capturing_retreat:
             self.draw_station_labels(surface)
         if surface is not output:
@@ -3400,6 +3785,8 @@ class Game(ExpeditionExpansion, LoadoutUI, VoyageSystems, SurvivalSystems):
             surface = output
         if self.capturing_retreat:
             return
+        if not self.at_station and not self.in_trial:
+            self.environment.draw_screen_overlay(surface, self.stage_timer)
         if self.health / self.max_health <= .3:
             warning = pygame.Surface(surface.get_size(), pygame.SRCALPHA)
             alpha = 18 + round(16 * (1 + math.sin(self.menu_time * 6)))
@@ -3407,6 +3794,7 @@ class Game(ExpeditionExpansion, LoadoutUI, VoyageSystems, SurvivalSystems):
             surface.blit(warning, (0, 0))
             pygame.draw.rect(surface, (215, 35, 48), surface.get_rect(), 4)
         self.draw_hud(surface)
+        self.draw_edge_warnings(surface, camera)
         self.draw_buffs(surface)
         self.draw_hotbar(surface)
         if self.space_devices and self.mode == "playing":
@@ -3415,10 +3803,15 @@ class Game(ExpeditionExpansion, LoadoutUI, VoyageSystems, SurvivalSystems):
                 text(surface, "E: RECHARGE 35 ENERGY", FONT_SMALL, CYAN, center=(SCREEN_CENTER.x, screen.get_height() - 115))
         if self.stage_cleared and not self.at_station and self.mode in ("playing", "upgrade", "evolution"):
             text(surface, "SECTION CLEAR", FONT_BIG, GOLD, center=(SCREEN_CENTER.x, 235))
-            text(surface, "REST STATION AHEAD" if self.completed_levels % 5 == 0 else "NEXT SECTION INCOMING",
-                 FONT_SMALL, WHITE, center=(SCREEN_CENTER.x, 279))
+            if self.stage.boss:
+                countdown = max(1, math.ceil(self.clear_banner))
+                dest = "VICTORY" if self.stage_index == len(LEVELS) - 1 else "REST STATION"
+                text(surface, f"{dest} IN {countdown}s", FONT_MED, WHITE, center=(SCREEN_CENTER.x, 282))
+            else:
+                text(surface, "REST STATION AHEAD" if self.completed_levels % 5 == 0 else "NEXT SECTION INCOMING",
+                     FONT_SMALL, WHITE, center=(SCREEN_CENTER.x, 279))
         if self.phase_notice > 0 and self.mode == "playing":
-            text(surface, "PHASE 2 / OVERDRIVE", FONT_BIG, RED, center=(SCREEN_CENTER.x, 225))
+            text(surface, "PHASE 2: OVERDRIVE", FONT_BIG, RED, center=(SCREEN_CENTER.x, 225))
         if self.intel_timer > 0 and self.mode == "playing" and not self.stage_cleared:
             wrapped_text(surface, self.intel_notice, FONT_TINY, GOLD, (SCREEN_CENTER.x, 205), 630, 18)
         if self.level_banner > 0 and self.mode == "playing" and not self.stage_cleared:

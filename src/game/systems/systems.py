@@ -6,7 +6,8 @@ from game.persistence import savegame
 from game.systems import progression
 from game.systems.progression import UPGRADES, SHIP_COSTS, PARENTS
 from game.entities.ships import SHIPS, EVOLUTION_LEVELS
-from game.entities.campaign import Enemy, Boss, ENEMY_TYPES
+from game.entities.campaign import Enemy, Boss, ENEMY_TYPES, CHAPTER_ENEMIES
+from game.systems.hostile_ai import enemy_stats
 from game.entities.loot import ExperienceGem, Pickup
 
 V = pygame.Vector2
@@ -102,7 +103,7 @@ class SurvivalSystems:
         self.currency = min(100_000_000, self.currency + amount-debt)
         if amount>0:
             self.combat_text(self.player if position is None else position,
-                             f"+{self.currency-previous} CREDIT"+(f" / {debt} FINE PAID" if debt else ""),(255,221,105),1.4)
+                             f"+{self.currency-previous} CREDIT"+(f" ({debt} FINE PAID)" if debt else ""),(255,221,105),1.4)
 
     def craft_ship(self, ship_id):
         if ship_id not in SHIPS or self.profile_error:
@@ -180,34 +181,40 @@ class SurvivalSystems:
         self.xp_gems = [gem for gem in self.xp_gems if gem.life > 0]
 
     def spawn_enemy(self, kind, position=None, fragment=False):
-        enemy = Enemy(kind=kind, chapter=self.stage.chapter, position=position if position is not None else self.enemy_spawn_position(), fragment=fragment)
-        scale = 1 + self.stage_index * .045
-        enemy.max_hp *= scale
-        enemy.hp = enemy.max_hp
-        enemy.speed *= 1 + self.stage_index * .004
-        enemy.xp = max(1, round(enemy.xp * .55 * (1 + self.stage_index * .025)))
+        enemy = Enemy(kind=kind, chapter=self.stage.chapter, position=position if position is not None else self.formation_spawn(), fragment=fragment)
         if (not fragment and not ENEMY_TYPES[kind].get("miniboss") and self.stage.number>=6
-                and (self.extra["elite_wave"]!=self.wave or random.random()<.12)):
+                and (self.extra["elite_wave"]!=self.wave or random.random()<self.stage.elite_chance)):
             enemy.elite=True
-            enemy.max_hp*=2.7
-            enemy.hp=enemy.max_hp
-            enemy.speed*=1.15
-            enemy.xp*=3
             enemy.value=round(enemy.value*2.5)
             self.extra["elite_wave"]=self.wave
             self.record_discovery("elite:"+kind)
+        stats = enemy_stats(kind, self.stage.chapter, self.stage.number, enemy.elite, fragment)
+        enemy.hp = enemy.max_hp = stats["hp"]
+        enemy.speed, enemy.xp = stats["speed"], stats["xp"]
         toward = self.player - enemy.pos
         enemy.facing = toward.normalize() if toward.length_squared() else V(1, 0)
         self.enemies.append(enemy)
         self.discover("enemy:" + kind)
         return enemy
 
+    def formation_spawn(self):
+        formation = self.stage.formation
+        half = V(self.world_view_size()) / 2 + V(85)
+        serial = self.total_spawned
+        if formation in ("pincer", "convoy", "escort", "battery", "gauntlet"):
+            side = (-1 if serial % 2 else 1) if formation == "pincer" else (1 if self.wave % 2 else -1)
+            offset = (V(side * half.x, random.uniform(-half.y, half.y))
+                      if formation != "battery" else V(random.uniform(-half.x, half.x), -half.y))
+            point = self.player + offset
+            return self.arena.clear_position(point, 34)
+        return self.enemy_spawn_position()
+
     def summon_reinforcements(self, copies=2):
         if (self.boss is None or self.boss.hp <= 0 or self.boss.stun_time > 0
                 or self.boss_summon > 0 or any(e.hp > 0 for e in self.enemies)):
             return
-        cap = 8 + self.stage.chapter * 2
-        kinds = list(self.stage.pool) * max(2, copies)
+        cap = 6 + self.stage.chapter
+        kinds = list(CHAPTER_ENEMIES[self.stage.chapter]) * max(2, copies)
         self.total_spawned = 0
         for index, kind in enumerate(kinds[:cap]):
             position = self.boss.pos + V(125, 0).rotate(index * 360 / min(cap, len(kinds)))
@@ -217,6 +224,13 @@ class SurvivalSystems:
         self.boss_summon = 7.0
 
     def update_encounter(self, dt):
+        if getattr(self, "in_trial", False):
+            self.trial_hits = [(t, d) for t, d in self.trial_hits if self.elapsed - t <= 3.0]
+            return
+        if self.stage.bonus:
+            from game.entities.salvage import update_bonus
+            update_bonus(self, dt)
+            return
         self.maybe_spawn_miniboss()
         if self.stage.boss:
             if self.boss and self.boss.hp > 0:
@@ -230,19 +244,25 @@ class SurvivalSystems:
                         self.summon_reinforcements()
 
                 return
-            complete = not any(enemy.hp > 0 for enemy in self.enemies)
+            for enemy in list(self.enemies):
+                if enemy.hp > 0:
+                    enemy.hp = 0
+                    enemy.fragment = True
+                    self.destroy_enemy(enemy)
+            self.finish_level()
+            return
         else:
             quota = progression.wave_size(self.stage, self.wave)
             self.spawn_timer -= dt
             if self.spawned < quota and self.spawn_timer <= 0:
-                count = min(2, quota - self.spawned, 28 - len(self.enemies))
+                count = min(2, quota - self.spawned, self.stage.live_cap - len(self.enemies))
                 for _ in range(max(0, count)):
                     self.spawn_enemy(random.choices(self.stage.pool, weights=self.stage.weights, k=1)[0])
                     self.spawned += 1
                     self.total_spawned += 1
                 self.spawn_timer = self.stage.spawn_interval
             complete = self.spawned >= quota and not any(enemy.hp > 0 for enemy in self.enemies)
-            if complete and self.wave < 2:
+            if complete and self.wave < self.stage.waves - 1:
                 self.wave_delay += dt
                 if self.wave_delay >= 1.5:
                     self.wave += 1

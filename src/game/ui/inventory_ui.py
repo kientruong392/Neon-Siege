@@ -52,7 +52,7 @@ class LoadoutUI:
                 draw_item(surface,key,rect.center,30,self.elapsed)
                 label(surface,self.extra["items"].get(key,0),(rect.right-8,rect.bottom-8),WHITE,10)
         if self.bind_slot is not None:
-            label(surface,"PRESS A NEW KEY / ESC CANCEL",(self.hotbar_rect().centerx,self.hotbar_rect().y-13),GOLD,12)
+            label(surface,"PRESS A NEW KEY (ESC: CANCEL)",(self.hotbar_rect().centerx,self.hotbar_rect().y-13),GOLD,12)
 
     def draw_inventory(self,surface):
         self.commerce.inventory(surface)
@@ -69,12 +69,12 @@ class LoadoutUI:
         pygame.draw.rect(surface,(9,26,43),r,border_radius=12)
         pygame.draw.rect(surface,GOLD,r,2,border_radius=12)
         label(surface,"DROP QUANTITY",(r.centerx,r.y+24),GOLD,20)
-        label(surface,f"OWNED: {self.extra['items'].get(key,0)} / TYPE A NUMBER",(r.centerx,r.y+53),MUTED,11)
+        label(surface,f"OWNED: {self.extra['items'].get(key,0)} (TYPE A NUMBER)",(r.centerx,r.y+53),MUTED,11)
         label(surface,str(self.drop_count),(r.centerx-22,r.y+91),WHITE,25)
         for x,title in ((18,"-"),(250,"+"),(294,"ALL")):
             self.button(surface,pygame.Rect(r.x+x,r.y+72,38,34),title,GOLD,True,screen_space=True)
-        self.button(surface,pygame.Rect(r.x+18,r.y+133,148,36),"DROP / ENTER",GOLD,True,screen_space=True)
-        self.button(surface,pygame.Rect(r.x+184,r.y+133,148,36),"CANCEL / ESC",CYAN,True,screen_space=True)
+        self.button(surface,pygame.Rect(r.x+18,r.y+133,148,36),"DROP",GOLD,True,screen_space=True)
+        self.button(surface,pygame.Rect(r.x+184,r.y+133,148,36),"CANCEL",CYAN,True,screen_space=True)
 
     def drop_dialog_event(self,event):
         key=self.drop_quantity

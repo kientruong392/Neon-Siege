@@ -70,7 +70,7 @@ class CommerceUI:
         g=self.g;panel=g.inventory_rect()
         pygame.draw.rect(surface,(8,22,40),panel,border_radius=13)
         pygame.draw.rect(surface,(67,141,163),panel,2,border_radius=13)
-        label(surface,"INVENTORY / B",(panel.x+17,panel.y+17),CYAN,20,False)
+        label(surface,"B: INVENTORY",(panel.x+17,panel.y+17),CYAN,20,False)
         label(surface,f"{g.wallet()} CR",(panel.right-79,panel.y+29),GOLD,14)
         for index,title in enumerate(("ITEMS","PARTS")):
             rect=pygame.Rect(panel.x+17+index*128,panel.y+46,118,24)
@@ -95,7 +95,7 @@ class CommerceUI:
                 g.icons.draw(surface,"components",key,center,57)
                 label(surface,SHIPS[ship]["name"],(rect.centerx,rect.y+79),SHIPS[ship]["color"],10)
                 label(surface,PART_NAMES[kind],(rect.centerx,rect.y+95),MUTED,10)
-                label(surface,f"SAFE {g.profile['components'].get(key,0)} / RUN {g.cargo.get(key,0)}",(rect.centerx,rect.y+111),GOLD,9)
+                label(surface,f"SAFE: {g.profile['components'].get(key,0)}  RUN: {g.cargo.get(key,0)}",(rect.centerx,rect.y+111),GOLD,9)
         if not visible:label(surface,"NO ITEMS" if g.inventory_tab=="items" else "NO PARTS",(panel.x+270,panel.y+205),MUTED,20)
         detail=pygame.Rect(panel.x+550,panel.y+79,286,335)
         self.details(surface,detail,g.inventory_selected,g.inventory_tab=="parts")
@@ -146,9 +146,9 @@ class CommerceUI:
         g=self.g;entries=self.sync()
         pygame.draw.rect(surface,(10,24,42),(36,40,888,568),border_radius=16)
         label(surface,("ENGINEER","SALVAGE BROKER","CORE DEALER","EXPEDITION MERCHANT")[g.station_vendor],(480,78),CYAN,28)
-        label(surface,f"{g.wallet():,} CREDITS / SELECT > INSPECT > BUY",(480,111),GOLD,13)
+        label(surface,f"CREDITS: {g.wallet():,} - SELECT, INSPECT, BUY",(480,111),GOLD,13)
         for key,rect in g.shop_tabs().items():
-            g.button(surface,rect,{"parts":"SHIP PARTS","serums":"SERUMS","equipment":"TRAPS / THROWABLES"}[key],GOLD if g.shop_tab==key else CYAN,True)
+            g.button(surface,rect,{"parts":"SHIP PARTS","serums":"SERUMS","equipment":"EQUIPMENT"}[key],GOLD if g.shop_tab==key else CYAN,True)
         for slot,key in enumerate(entries):
             rect=self.card(slot);part=key.startswith("offer:")
             pygame.draw.rect(surface,(18,37,55),rect,border_radius=10)
@@ -169,7 +169,7 @@ class CommerceUI:
         key,part,price,sold=self.product()
         self.details(surface,pygame.Rect(624,180,270,342),key,part)
         can_buy=key is not None and not sold and g.wallet()>=price
-        title="SELECT A PRODUCT" if key is None else "SOLD OUT / FULL" if sold else f"BUY / {price} CR" if can_buy else f"NEED {price-g.wallet()} MORE CR"
+        title="SELECT A PRODUCT" if key is None else "SOLD OUT" if sold else f"BUY: {price} CR" if can_buy else f"NEED {price-g.wallet()} MORE CR"
         g.button(surface,self.buy_rect(),title,GOLD,True,can_buy)
         if g.shop_tab!="parts":
             pages=max(1,math.ceil(len(g.shop_keys())/6))
@@ -178,7 +178,7 @@ class CommerceUI:
             label(surface,f"{g.shop_page+1}/{pages}",(160,493),GOLD,12)
         wrapped(surface,g.station_status or "Clicking a card never spends credits. Use BUY after reviewing details.",
                 (60,520),540,GOLD,11,2)
-        g.button(surface,pygame.Rect(60,566,200,30),"BACK / ESC",small=True)
+        g.button(surface,pygame.Rect(60,566,200,30),"BACK",small=True)
 
     def event(self,event):
         g=self.g;entries=self.sync()

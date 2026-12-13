@@ -8,10 +8,21 @@ from game import RESOURCE_ROOT
 DEFINITIONS_ROOT = RESOURCE_ROOT / "data" / "definitions"
 DOCUMENTS = ("ships", "enemies", "campaign", "upgrades", "items", "loot")
 SHIP_MODES = {"projectile", "laser", "pulse_laser", "charge", "melee", "fan", "dash"}
-BOSS_SKILLS = {"fan", "rings", "beam", "charge", "mines", "spiral", "cross", "summon",
-               "artillery", "wall", "rift_portals", "black_hole", "time_stop", "rift_collapse"}
-ENEMY_ATTACKS = {"burst", "orbit", "sniper", "mine", "leech", "frost", "flame", "medic",
-                 "rift", "boomerang", "mini_fan", "mini_ring", "mini_beam"}
+BOSS_SKILLS = {
+    "directional_guard", "tracking_scan", "defense_nodes", "absorber_window", "counter_grid",
+    "bastion_salvo", "fortress_satellites", "orbital_reversal", "drill_charge", "hook_reposition",
+    "crusher_spin", "chain_pursuit", "seismic_slam", "ore_saw", "excavation_cross", "meteor_hunt",
+    "orbiting_orbs", "spiral_garden", "ion_lattice", "petal_barrage", "nebula_pools", "phase_lances",
+    "storm_maze", "phantom_relay", "solar_rail", "triangulated_artillery", "thermal_broadside",
+    "converging_cannons", "sunfall_bomb", "radiation_front", "flare_corridor", "photosphere_collapse",
+    "paired_gates", "gravity_well", "rift_lunge", "event_horizon", "void_spiral",
+    "dimensional_blade", "chrono_fracture", "reality_collapse"}
+ENEMY_ATTACKS = {
+    "patrol", "runner", "turret", "shield", "repair", "drill", "crawler", "bomber", "armor",
+    "crystal", "plasma", "lightning", "hunter", "leech", "splitter", "heat_beam", "magma",
+    "radiation", "charge", "shockwave", "gravity", "stealth", "jumper", "singularity", "guardian",
+    "custodian", "interdictor", "reaver", "bulwark", "weaver", "manta", "juggernaut",
+    "harbinger", "gravity_reaper", "wraith"}
 ITEM_EFFECTS = {"heal", "energy", "damage", "rapid", "speed", "mine", "frost_trap",
                 "tesla_trap", "grenade", "emp"}
 SHIP_OPTIONAL_NUMBERS = (
@@ -158,6 +169,9 @@ def load_enemies(root=DEFINITIONS_ROOT):
         _number(enemy["hp"], location + "/hp", positive=True)
         _number(enemy["radius"], location + "/radius", positive=True)
         _number(enemy["sides"], location + "/sides", minimum=3, integer=True)
+        _require(type(enemy.get("chapter")) is int and 0 <= enemy["chapter"] < 5, location, "invalid enemy chapter")
+        for field in ("damage", "range", "period"):
+            _number(enemy.get(field), location + "/" + field, positive=True)
         _require("attack" not in enemy or isinstance(enemy["attack"], str) and enemy["attack"] in ENEMY_ATTACKS,
                  location, "unsupported attack")
         _require("miniboss" not in enemy or type(enemy["miniboss"]) is bool, location, "miniboss must be boolean")
@@ -168,11 +182,16 @@ def load_enemies(root=DEFINITIONS_ROOT):
     _require(isinstance(rosters, tuple) and len(rosters) == 5, path, "expected five chapter rosters")
     for index, roster in enumerate(rosters):
         _references(roster, enemies, f"{path}/chapter_enemies/{index}")
+        _require(len(roster) >= 5 and len(set(roster)) == len(roster), path, "each chapter needs five distinct enemies")
+        _require(all(enemies[key]["chapter"] == index and not enemies[key].get("miniboss") for key in roster),
+                 path, "regular rosters must match their chapter")
     minibosses = _mapping(document, "miniboss_types", path)
     _require(set(minibosses) == set(map(str, range(5))), path, "expected miniboss rosters for chapters 0..4")
     for chapter, roster in minibosses.items():
         _references(roster, enemies, f"{path}/miniboss_types/{chapter}")
+        _require(len(roster) == 2 and len(set(roster)) == 2, path, "each chapter needs two distinct minibosses")
         _require(all(enemies[key].get("miniboss") for key in roster), path, "miniboss roster contains a regular enemy")
+        _require(all(enemies[key]["chapter"] == int(chapter) for key in roster), path, "miniboss chapter mismatch")
     document["miniboss_types"] = {int(key): value for key, value in minibosses.items()}
     return document
 
@@ -195,6 +214,52 @@ def load_campaign(root=DEFINITIONS_ROOT):
         _require(chapter["new_enemy"] in enemies, location, "unknown chapter enemy")
         _references(chapter.get("skills"), names, location + "/skills")
         _references(chapter["skills"], tips, location + "/skills")
+        bosses = chapter.get("bosses")
+        _require(isinstance(bosses, tuple) and len(bosses) == 2, location, "expected two bosses")
+        for rank, boss in enumerate(bosses, 1):
+            _text(boss.get("name"), location + "/bosses/name")
+            for field in ("hp", "xp", "speed", "radius"):
+                _number(boss.get(field), location + "/bosses/" + field, positive=True)
+            _references(boss.get("skills"), names, location + "/bosses/skills")
+            _require(len(boss["skills"]) == (3 if rank == 1 else 5)
+                     and len(set(boss["skills"])) == len(boss["skills"]), location, "bosses require exactly 3/5 distinct skills")
+            _require(boss.get("style") in ("defensive","melee","bullet_hell","artillery","annihilator"),
+                     location, "invalid boss combat style")
+        _require(chapter["skills"] == bosses[1]["skills"], location, "chapter skills must match its final boss")
+    levels = document.get("levels")
+    _require(isinstance(levels, tuple) and len(levels) == 100, path, "expected 100 authored levels")
+    for index, level in enumerate(levels):
+        location = f"{path}/levels/{index}"
+        _require(level.get("chapter") == index // 20 and level.get("number") == index % 20 + 1,
+                 location, "invalid chapter/level coordinates")
+        number = level["number"]
+        expected = "bonus" if number in (7, 17) else "boss" if number in (10, 20) else "combat"
+        _require(level.get("kind") == expected, location, "invalid encounter kind")
+        _require(level.get("boss_rank") == (1 if number == 10 else 2 if number == 20 else 0),
+                 location, "invalid boss rank")
+        for field in ("title", "objective", "formation", "environment"):
+            _text(level.get(field), location + "/" + field)
+        _require(level["formation"] in ("patrol","pincer","battery","convoy","escort","encirclement","gauntlet","salvage","boss"),
+                 location, "invalid spawn formation")
+        _require(level["environment"] in ("ambient","active","gauntlet","surge","crosswind","none"),
+                 location, "invalid environment schedule")
+        if expected == "bonus":
+            _require(not level.get("pool") and level.get("duration") == 60, location, "bonus levels are 60-second supply-only encounters")
+        else:
+            _references(level.get("pool"), enemies, location + "/pool")
+        _require(isinstance(level.get("weights"), tuple) and len(level["pool"]) == len(level["weights"]),
+                 location, "spawn weights must match the roster")
+        for weight in level["weights"]:
+            _number(weight, location + "/weights", positive=True)
+        for field in ("waves", "quota", "live_cap"):
+            _number(level.get(field), location + "/" + field, integer=True)
+        _require(1 <= level["live_cap"] <= 28, location, "live cap must stay in 1..28")
+        _number(level.get("spawn_interval"), location + "/spawn_interval", positive=True)
+        if expected == "combat":
+            _require(1 <= level["waves"] <= 4 and level["quota"] > 0, location, "combat requires finite waves")
+        for field in ("miniboss_chance", "elite_chance"):
+            _number(level.get(field), location + "/" + field)
+            _require(level[field] <= 1, location, "probability must be in 0..1")
     for key, value in (*names.items(), *tips.items()):
         _text(key, path)
         _text(value, path + "/" + key)

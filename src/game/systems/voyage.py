@@ -116,15 +116,16 @@ class VoyageSystems:
 
     def chapter_restart_checkpoint(self):
         data = copy.deepcopy(self.snapshot())
-        start = self.stage.chapter * 10
+        start = self.stage.chapter * 20
         run = data["run"]
-        run.update(stage_index=start, completed_levels=start, bosses_defeated=self.stage.chapter, stage_cleared=False,
+        run.update(stage_index=start, completed_levels=start, bosses_defeated=self.stage.chapter * 2, stage_cleared=False,
                    stage_timer=0.0, intermission_timer=0.0, player=[0.0, 0.0],
                    world_origin=[0.0, 0.0], health=self.max_health, shield=self.max_shield,
                    shield_charge=0.0, elapsed=0.0, spawn_timer=1.2, shot_timer=.25,
                    invincible=1.5, missile_timer=.7, charge_time=0.0,
                    prism_heat=0.0, prism_idle=0.0, prism_lock=0.0, tempest_shots=0,
-                   level_banner=2.4, banner_title=f"CHAPTER {self.stage.chapter + 1} / REDEPLOYMENT",
+                   radiation_time=0.0, jam_time=0.0,
+                   level_banner=2.4, banner_title=f"CHAPTER {self.stage.chapter + 1}: REDEPLOYMENT",
                    banner_subtitle=LEVELS[start].map_name)
         data["mode"] = self.saved_run_mode() if self.saved_run_mode() in ("upgrade", "evolution") else "playing"
         systems = progression.default_systems()
@@ -172,7 +173,7 @@ class VoyageSystems:
         self.docked = False
         self.change_mode("main_menu")
         self.audio.set_track("harbor",0)
-        self.menu_status = f"CARGO SECURED / CONTINUE TO REPLAY CHAPTER {self.stage.chapter + 1}"
+        self.menu_status = f"CARGO SECURED: CONTINUE TO REPLAY CHAPTER {self.stage.chapter + 1}"
         self.refresh_save()
 
     def skip_upgrade(self):
@@ -220,7 +221,8 @@ class VoyageSystems:
         return True
 
     def enter_rest(self):
-        self.begin_loading("REST STATION", f"SERVICE HARBOR / CHECKPOINT {self.completed_levels:02d}")
+        self.radiation_time = self.jam_time = 0.0
+        self.begin_loading("REST STATION", f"SERVICE HARBOR: CHECKPOINT {self.completed_levels:02d}")
         self.loading_frame("Constructing service harbor", .10, force=True)
         self.at_station = True
         self.station_origin = self.player.copy()
@@ -279,7 +281,7 @@ class VoyageSystems:
             return
         if self.police_active:
             if (self.player-RestWorld.GATE).length_squared()<105**2:self.leave_rest()
-            else:self.notice("SECURITY LOCKDOWN / ESCAPE THROUGH THE SOUTH GATE")
+            else:self.notice("SECURITY LOCKDOWN: ESCAPE THROUGH THE SOUTH GATE")
             return
         if self.docked:
             self.docked = False
@@ -393,6 +395,8 @@ class VoyageSystems:
         else:
             direction = movement.normalize() if movement.length_squared() else V()
             terrain_scale=self.arena.movement_scale(self.player)
+            if getattr(self,"radiation_time",0)>0:
+                terrain_scale*=.8
             if self.space_devices:
                 terrain_scale*=self.space_devices.movement_scale(self.player)
             slowed=terrain_scale<.999
@@ -403,15 +407,21 @@ class VoyageSystems:
             if self.buffs["speed"] > 0:
                 speed *= 1.35
             gravity = V()
-            if self.mode == "playing":
-                for zone in self.danger_zones:
-                    if zone.kind == "blackhole" and zone.active:
-                        offset = zone.pos - self.player
-                        distance = offset.length()
-                        if .001 < distance < zone.radius:
-                            gravity += offset / distance * 80 * (1 - distance / zone.radius)
-                if gravity.length_squared() > 100 ** 2:
-                    gravity.scale_to_length(100)
+            if self.mode == "playing" and not getattr(self, "in_trial", False):
+                gravity += self.environment.field_force(self.player, self.danger_zones)
+                if self.environment.in_blackhole(self.player, self.danger_zones):
+                    speed *= .45
+                if self.environment.storm_active:
+                    if self.environment.storm_kind == "meteor":
+                        speed *= .82
+                        gravity += self.environment.storm_axis * 80
+                    elif self.environment.storm_kind == "void_warp":
+                        speed *= .75
+                if any(zone.kind=="stasis" and zone.active and (zone.pos-self.player).length_squared()<zone.radius**2
+                       for zone in self.danger_zones):
+                    speed*=.6
+                if gravity.length_squared() > 195 ** 2:
+                    gravity.scale_to_length(195)
             self.player = self.arena.move(self.player, (direction * speed + self.arena.force(self.player) + gravity) * dt, self.player_radius)
             if self.nitro:
                 self.burst(self.player, (75, 185, 255), 1, .2)

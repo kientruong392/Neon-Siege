@@ -101,7 +101,7 @@ def validate_voyage(state, maximum_armor, maximum_energy=100):
         if type(state[key]) is not int or not 0 <= state[key] <= 100_000_000:
             raise savegame.SaveError("Invalid expedition credits.")
     for key, limit in (("armor", maximum_armor), ("energy", maximum_energy), ("energy_delay", 5),
-                       ("boost_left", 1), ("boost_cd", 5), ("clear_banner", 5), ("station_age", 1000000)):
+                       ("boost_left", 1), ("boost_cd", 5), ("clear_banner", 15), ("station_age", 1000000)):
         value = state[key]
         if not savegame.check_value(value, "number") or not 0 <= value <= limit + .001:
             raise savegame.SaveError("Invalid armor, energy or station timer.")
@@ -137,12 +137,11 @@ def validate_voyage(state, maximum_armor, maximum_energy=100):
 
 
 def wave_budget(stage):
-    return 18 + stage.number * 2 + stage.chapter * 5
+    return stage.quota * stage.waves
 
 
 def wave_size(stage, wave):
-    total = wave_budget(stage)
-    return total // 3 + int(wave < total % 3)
+    return stage.quota if wave < stage.waves else 0
 
 
 def default_systems():
@@ -165,7 +164,7 @@ def validate_systems(data, enemy_count):
             or len(set(choices)) != len(choices)
             or any(perks.get(name, 0) >= UPGRADES[name]["limit"] for name in choices)):
         raise savegame.SaveError("Invalid upgrade selection.")
-    for key, maximum in (("lives", 9), ("wave", 2), ("spawned", 500), ("total_spawned", 1500)):
+    for key, maximum in (("lives", 9), ("wave", 3), ("spawned", 500), ("total_spawned", 1500)):
         if type(data[key]) is not int or not 0 <= data[key] <= maximum:
             raise savegame.SaveError("Invalid encounter progress.")
     for key in ("wave_delay", "clear_timer", "boss_summon", "cloak_time", "cloak_clock",

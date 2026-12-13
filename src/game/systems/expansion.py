@@ -5,7 +5,7 @@ import random
 import pygame
 from game.systems import progression
 from game.persistence import expansion_state
-from game.entities.content import ITEMS, TUNING, tuning_limit, tuning_ranks, WorldLoot, StationJunk, tuned_value, draw_item, label, wrapped
+from game.entities.content import ITEMS, TUNING, tuning_limit, tuning_ranks, WorldLoot, StationJunk, tuned_value, apply_level_scale, draw_item, label, wrapped
 from game.entities.ships import SHIPS, draw_ship
 from game.entities.campaign import ENEMY_TYPES, MINIBOSS_TYPES, Enemy, Boss
 from game.entities.loot import SupplyCrate
@@ -27,10 +27,18 @@ class ExpeditionExpansion:
         if self.mode=="station_shop":
             return self.shop_event(event)
         if self.mode=="introduction":
-            accepted = event.type==pygame.KEYDOWN and event.key in (pygame.K_RETURN,pygame.K_KP_ENTER)
+            skip_all = event.type==pygame.KEYDOWN and event.key==pygame.K_ESCAPE
+            accepted = event.type==pygame.KEYDOWN and event.key in (pygame.K_RETURN,pygame.K_KP_ENTER,pygame.K_SPACE)
             if event.type==pygame.MOUSEBUTTONDOWN and event.button==1:
-                accepted = pygame.Rect(354,494,252,44).collidepoint(self.ui_mouse_position(event.pos))
-            if accepted:
+                pos = self.ui_mouse_position(event.pos)
+                if len(self.intro_queue)>1 and pygame.Rect(624,499,116,34).collidepoint(pos):
+                    skip_all = True
+                else:
+                    accepted = pygame.Rect(354,494,252,44).collidepoint(pos)
+            if skip_all:
+                self.intro_queue.clear()
+                self.change_mode(self.intro_return)
+            elif accepted:
                 if self.intro_queue:
                     self.intro_queue.pop(0)
                 if not self.intro_queue:
@@ -160,7 +168,7 @@ class ExpeditionExpansion:
         return self.stat_override("energy_regen",3.6*(1+.04*ranks.get("core",0)))
 
     def hp_regen(self):
-        return self.stat_override("regen",SHIPS[self.ship_id]["regen"]+.6*self.perks.get("repair",0))
+        return self.stat_override("regen",SHIPS[self.ship_id]["regen"]+.6*self.perks.get("repair",0)) * (.35 if getattr(self,"radiation_time",0)>0 else 1)
 
     def record_discovery(self,key):
         if key not in self.profile["discoveries"]:
@@ -170,7 +178,10 @@ class ExpeditionExpansion:
 
     def hull_stat(self, stat, ship_id=None):
         key = ship_id or self.ship_id
-        return tuned_value(SHIPS[key],stat,tuning_ranks(SHIPS[key],self.profile.get("tuning",{}).get(key,{})))
+        value = tuned_value(SHIPS[key],stat,tuning_ranks(SHIPS[key],self.profile.get("tuning",{}).get(key,{})))
+        if ship_id is None:
+            return apply_level_scale(stat, value, getattr(self, "level", 1))
+        return value
 
     def tune_ship(self, ship_id, kind):
         if ship_id not in self.profile["crafted"] or ship_id=="falcon" or kind not in TUNING:
@@ -223,13 +234,13 @@ class ExpeditionExpansion:
             self.change_mode("introduction")
 
     def maybe_spawn_miniboss(self):
-        if self.stage.boss or self.extra["mini_spawned"] or self.wave<1:
+        if self.stage.boss or self.stage.bonus or self.extra["mini_spawned"] or self.wave<1:
             return
         self.extra["mini_spawned"] = True
-        if random.random() < .28:
-            key = MINIBOSS_TYPES[self.stage.chapter][(self.stage.number-1)//3]
+        if random.random() < self.stage.miniboss_chance:
+            key = random.choice(MINIBOSS_TYPES[self.stage.chapter])
             self.spawn_enemy(key)
-            self.save_toast, self.save_toast_timer = "RARE ELITE SIGNAL / MINI BOSS", 4
+            self.save_toast, self.save_toast_timer = "RARE SIGNAL: MINI BOSS", 4
 
     def notice(self, message):
         self.save_toast, self.save_toast_timer = message, 2.5
@@ -259,7 +270,7 @@ class ExpeditionExpansion:
             point = self.player+V(random.uniform(-half.x,half.x),random.uniform(-half.y,half.y))
             if (point-self.player).length_squared()>120**2 and not self.arena.blocked(point,42):
                 self.rift_cache = self.make_rift_cache(point)
-                self.notice("RIFT SUPPLY INBOUND / DESTROY THE ARMORED CACHE")
+                self.notice("RIFT SUPPLY: DESTROY THE ARMORED CACHE")
                 return True
         return False
 
@@ -280,7 +291,7 @@ class ExpeditionExpansion:
         self.placed_items.clear()
         self.world_loot = [x for x in self.world_loot if x.kind in ("part","item")]
         if self.boss is not None:
-            self.discover(f"boss:{self.stage.chapter}")
+            self.discover(f"boss:{self.stage.chapter}:{self.stage.boss_rank}")
 
     def spend_credits(self, amount):
         if self.wallet()<amount:
@@ -301,7 +312,7 @@ class ExpeditionExpansion:
         if not self.save_game(automatic=True):
             self.currency,self.spent,self.extra["items"] = old
             return False
-        self.station_status = "Item stowed. B: inventory / drag to quick slots."
+        self.station_status = "Item stowed. Press B for inventory or drag to quick slots."
         self.audio.play("ui")
         return True
 
@@ -376,7 +387,7 @@ class ExpeditionExpansion:
         self.award_parts(3,junk.pos)
         self.burst(junk.pos,junk.color,7,.35)
         if self.extra["station_crimes"]==50:
-            self.save_toast="SPACE POLICE WARNING / STOP DESTROYING STATION PROPERTY"
+            self.save_toast="SPACE POLICE WARNING: STOP DESTROYING STATION PROPERTY"
             self.save_toast_timer=6
         if self.extra["station_crimes"]>=100 and self.mode=="rest" and not self.police_active:
             self.start_police_chase()
@@ -386,14 +397,14 @@ class ExpeditionExpansion:
         self.police_age=0.0
         self.police_pos=self.player+V(0,-max(self.world_view_size())*.85)
         self.docked=False
-        self.notice("SPACE POLICE PURSUIT / REACH THE SOUTH GATE TO ESCAPE")
+        self.notice("SPACE POLICE PURSUIT: REACH THE SOUTH GATE TO ESCAPE")
         self.audio.set_siren(True)
 
     def escape_police(self):
         self.police_active=False
         self.extra["station_crimes"]=0
         self.audio.set_siren(False)
-        self.notice("PURSUIT EVADED / NO FINE")
+        self.notice("PURSUIT EVADED: NO FINE")
 
     def update_police(self,dt):
         if not self.police_active or self.mode!="rest":return
@@ -451,7 +462,7 @@ class ExpeditionExpansion:
             self.invincible = 5.0
             self.change_mode("playing")
             self.audio.play("shield")
-            self.notice(f"REDEPLOYED / {self.lives} LIVES / 5s INVULNERABLE")
+            self.notice(f"REDEPLOYED: {self.lives} LIVES (5s INVULNERABLE)")
         elif self.mode=="death_scene":
             self.change_mode("over")
             self.audio.play("over")
@@ -464,7 +475,7 @@ class ExpeditionExpansion:
             self.extra["station_crimes"] = 0
             self.player = self.arena.clear_position(self.arena.ENTRY,self.player_radius)
             self.change_mode("rest")
-            self.station_status = "STATION VANDALISM / 200 CR FINE. Outstanding fines deduct future earnings."
+            self.station_status = "STATION VANDALISM: 200 CR FINE. Outstanding fines deduct future earnings."
             self.save_game(automatic=True)
         self.scene_frame = self.scene_scaled = None
         return True
@@ -542,7 +553,7 @@ class ExpeditionExpansion:
                     self.award_parts(loot.amount,loot.pos)
                 elif loot.kind=="part":
                     self.cargo[loot.key] = min(10000,self.cargo.get(loot.key,0)+1)
-                    self.notice("SHIP PART RECOVERED / RETREAT TO SECURE")
+                    self.notice("SHIP PART RECOVERED: RETREAT TO SECURE")
                 elif loot.kind=="item":
                     self.extra["items"][loot.key] = min(999,self.extra["items"].get(loot.key,0)+loot.amount)
                 else:
@@ -551,7 +562,7 @@ class ExpeditionExpansion:
                 self.audio.play("heal" if loot.kind=="flower" else "ui")
         self.world_loot = [loot for loot in self.world_loot if loot.life>0
                            and (loot.pos-self.player).length_squared()<2400**2]
-        if self.mode=="playing" and not self.stage_cleared:
+        if self.mode=="playing" and not self.stage_cleared and not self.stage.bonus:
             self.extra["cache_timer"] = max(0,self.extra["cache_timer"]-dt)
             if self.extra["cache_timer"]<=0 and self.rift_cache is None:
                 if self.spawn_rift_cache():
@@ -754,7 +765,7 @@ class ExpeditionExpansion:
             draw_ship(surface,center+V(0,min(1,t/3)*70),self.ship_id,math.pi/2,.85,self.scene_clock)
             from game.rendering.effects import draw_exhaust
             draw_exhaust(surface,center+V(0,min(1,t/3)*70),direction,(100,221,255),length=80+50*t,width=4)
-            label(surface,"HYPERSPACE / NEXT SECTION",(center.x,62),CYAN,25)
+            label(surface,"HYPERSPACE: NEXT SECTION",(center.x,62),CYAN,25)
             if t<.5:
                 self.scene_scaled.set_alpha(round(255*(1-t/.5)));surface.blit(self.scene_scaled,(0,0))
             if t>2.6:
@@ -762,7 +773,7 @@ class ExpeditionExpansion:
             return True
         if self.mode=="police_scene" and self.scene_clock>=6:
             surface.fill((0,0,0))
-            label(surface,"SPACE AUTHORITY / PENALTY NOTICE",center-V(0,70),(112,182,255),27)
+            label(surface,"SPACE AUTHORITY: PENALTY NOTICE",center-V(0,70),(112,182,255),27)
             label(surface,"DESTRUCTION OF STATION PROPERTY",center-V(0,18),WHITE,17)
             label(surface,"FINE: 200 CREDITS",center+V(0,35),GOLD,30)
             label(surface,f"RETURNING TO STATION IN {max(1,math.ceil(11-self.scene_clock))}s",center+V(0,90),WHITE,14)
@@ -771,9 +782,9 @@ class ExpeditionExpansion:
         shade.fill((3,8,22,110))
         surface.blit(shade,(0,0))
         if self.mode=="respawn":
-            label(surface,"HULL LOST / REDEPLOYING",center-V(0,80),GOLD,29)
+            label(surface,"HULL LOST: REDEPLOYING",center-V(0,80),GOLD,29)
             label(surface,str(max(1,math.ceil(3-self.scene_clock))),center,CYAN,66)
-            label(surface,f"{self.lives} LIVES REMAIN / WORLD FROZEN",center+V(0,70),WHITE,16)
+            label(surface,f"{self.lives} LIVES REMAIN",center+V(0,70),WHITE,16)
         elif self.mode=="death_scene":
             if self.scene_clock<.4:
                 draw_ship(surface,center,self.ship_id,self.scene_clock*9,1.0,self.scene_clock)
@@ -796,7 +807,12 @@ class ExpeditionExpansion:
             for sign in (-1,1):
                 light=ship+V(sign*37,-12)
                 draw_neon_halo(surface,light,(75,154,255) if int(self.scene_clock*7)%2 else (255,86,111),42,200)
-            label(surface,"under arrest",center+V(0,85),(173,217,255),32)
+            band=pygame.Surface((surface.get_width(),108),pygame.SRCALPHA)
+            band.fill((12,4,8,185))
+            surface.blit(band,(0,round(center.y-54)))
+            pygame.draw.line(surface,(255,68,86),(0,round(center.y-54)),(surface.get_width(),round(center.y-54)),2)
+            pygame.draw.line(surface,(255,68,86),(0,round(center.y+54)),(surface.get_width(),round(center.y+54)),2)
+            label(surface,"BUSTED",center,(255,68,86),86)
             if self.scene_clock>5:
                 fade=pygame.Surface(surface.get_size());fade.set_alpha(round(255*min(1,self.scene_clock-5)));surface.blit(fade,(0,0))
         return True
