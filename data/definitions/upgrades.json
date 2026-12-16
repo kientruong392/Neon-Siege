@@ -53,7 +53,7 @@
     },
     "magnet": {
       "name": "Tractor Field",
-      "text": "+8 XP collection range per rank.",
+      "text": "+42 item, credit & XP magnet range per rank.",
       "limit": 6,
       "color": [
         115,
@@ -149,6 +149,96 @@
         255,
         105,
         151
+      ]
+    },
+    "crit": {
+      "name": "Overclock Crit",
+      "text": "+7% critical hit chance per rank.",
+      "limit": 6,
+      "color": [
+        255,
+        198,
+        72
+      ]
+    },
+    "crit_damage": {
+      "name": "Precision Optics",
+      "text": "+25% critical hit damage per rank.",
+      "limit": 6,
+      "color": [
+        255,
+        142,
+        78
+      ]
+    },
+    "pierce": {
+      "name": "Rail Penetrator",
+      "text": "+1 projectile pierce per rank through enemy hulls.",
+      "limit": 4,
+      "color": [
+        130,
+        242,
+        255
+      ]
+    },
+    "energy_core": {
+      "name": "Plasma Capacitor",
+      "text": "+20 max energy and +20% energy recovery per rank.",
+      "limit": 5,
+      "color": [
+        72,
+        208,
+        255
+      ]
+    },
+    "heavy_amp": {
+      "name": "Heavy Overcharge",
+      "text": "+18% right-click heavy attack damage and -10% energy cost per rank.",
+      "limit": 5,
+      "color": [
+        255,
+        118,
+        86
+      ]
+    },
+    "nova_burst": {
+      "name": "Arc Capacitor",
+      "text": "Periodic shockwave ring blasts and pushes back nearby hostiles.",
+      "limit": 4,
+      "color": [
+        156,
+        132,
+        255
+      ]
+    },
+    "chain_lightning": {
+      "name": "Storm Coil",
+      "text": "Weapon hits can arc chain lightning to nearby enemies.",
+      "limit": 4,
+      "color": [
+        112,
+        195,
+        255
+      ]
+    },
+    "thorns": {
+      "name": "Reactive Spikes",
+      "text": "Taking damage triggers a radial retaliatory blast around your hull.",
+      "limit": 4,
+      "color": [
+        255,
+        96,
+        148
+      ]
+    },
+    "bounty": {
+      "name": "Salvage Scanner",
+      "text": "+20% bonus credits and +15% bonus XP from all sources per rank.",
+      "limit": 5,
+      "color": [
+        255,
+        224,
+        96
       ]
     }
   },

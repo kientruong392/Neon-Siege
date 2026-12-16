@@ -97,17 +97,10 @@ class CardPanels:
     def blocks_fire(self):
         if self.game.info_panel:
             return True
-        if self.game.mode in ("playing","rest"):
-            mouse = self.game.mouse_position()
-            if self.game.hotbar_rect().collidepoint(mouse) or self.game.bind_slot is not None:
-                return True
-            if self.game.info_panel == "inventory":
-                return self.capture or self.game.inventory_rect().collidepoint(mouse)
-        return self.capture or self.game.info_panel == "upgrades" or bool(self.game.info_panel and
-                                    self.rect(self.game.world_size()).collidepoint(self.game.mouse_position()))
+        return self.capture
 
     def handle(self, event):
-        if event.type == pygame.MOUSEBUTTONUP and event.button == 1:
+        if event.type == pygame.MOUSEBUTTONUP:
             self.capture = False
         if not self.game.info_panel or self.game.mode not in ("playing", "rest"):
             return False

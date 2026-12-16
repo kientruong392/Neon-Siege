@@ -7,7 +7,7 @@ import random
 
 import pygame
 import pygame.gfxdraw
-from game.rendering.effects import draw_exhaust, draw_stun, draw_neon_halo
+from game.rendering.effects import draw_exhaust, draw_stun, draw_frozen, draw_burn, draw_neon_halo
 
 Vec = pygame.Vector2
 WIDTH, HEIGHT = 960, 640
@@ -390,10 +390,18 @@ class Enemy:
         self.tempest_hits = 0
         self.stun_time = 0.0
         self.slow_time = 0.0
+        self.frozen_time = 0.0
+        self.frost_chill_time = 0.0
+        self.burn_time = 0.0
+        self.burn_stacks = 0
+        self.burn_tick = 0.0
+        self.burn_power = 0.0
         self.elite = False
         self.armor_hp = float(data.get("armor", 0))
         self.max_armor = self.armor_hp
         self.state_time = 0.0
+        self.pull_time = 0.0
+        self._pull_target = None
         self.teleport_target = self.pos.copy()
 
     @staticmethod
@@ -469,6 +477,22 @@ class Enemy:
         draw_hostile_details(surface, self, pos, ENEMY_TYPES[self.kind]["attack"])
         if self.stun_time > 0:
             draw_stun(surface, pos, self.radius, self.age)
+        if getattr(self, "pull_time", 0.0) > 0.0:
+            # Lightweight contracting gravity pull rings + tether (no SRCALPHA allocation).
+            for ring_i in range(2):
+                prog = 1.0 - ((self.age * 1.45 + ring_i * 0.5) % 1.0)
+                rr = max(self.radius + 6, round(self.radius + 110 * prog))
+                pygame.draw.circle(surface, (192, 118, 255), (round(pos.x), round(pos.y)), rr, 1)
+            pt = getattr(self, "_pull_target", None)
+            if pt is not None:
+                tp = pt - camera
+                if (tp - pos).length_squared() < 430 ** 2:
+                    pygame.draw.line(surface, (152, 82, 230), pos, tp, 3)
+                    pygame.draw.line(surface, (232, 184, 255), pos, tp, 1)
+        if getattr(self, "frozen_time", 0.0) > 0 or getattr(self, "frost_chill_time", 0.0) > 0:
+            draw_frozen(surface, pos, self.radius, getattr(self, "frozen_time", 0.0), getattr(self, "frost_chill_time", 0.0))
+        if getattr(self, "burn_time", 0.0) > 0:
+            draw_burn(surface, pos, self.radius, self.burn_time, getattr(self, "burn_stacks", 0), self.age)
 
 class Boss:
     def __init__(self, chapter, rank=2):
@@ -499,6 +523,12 @@ class Boss:
         self.tempest_hits = 0
         self.stun_time = 0.0
         self.slow_time = 0.0
+        self.frozen_time = 0.0
+        self.frost_chill_time = 0.0
+        self.burn_time = 0.0
+        self.burn_stacks = 0
+        self.burn_tick = 0.0
+        self.burn_power = 0.0
 
     @property
     def pattern(self):
@@ -522,6 +552,10 @@ class Boss:
                 draw_stun(surface, pos, self.radius, self.age)
             if self.slow_time > 0:
                 pygame.draw.circle(surface, (119,219,255), pos, self.radius+9, 2)
+            if getattr(self, "frozen_time", 0.0) > 0 or getattr(self, "frost_chill_time", 0.0) > 0:
+                draw_frozen(surface, pos, self.radius, getattr(self, "frozen_time", 0.0), getattr(self, "frost_chill_time", 0.0))
+            if getattr(self, "burn_time", 0.0) > 0:
+                draw_burn(surface, pos, self.radius, self.burn_time, getattr(self, "burn_stacks", 0), self.age)
             return
         rotation = self.age * (0.9 if self.phase2 else 0.35)
         for radius in (self.radius + 27, self.radius + 37):
@@ -588,8 +622,24 @@ class Boss:
         draw_boss_signature(surface, self, pos)
         if self.stun_time > 0:
             draw_stun(surface, pos, self.radius, self.age)
+        if getattr(self, "pull_time", 0.0) > 0.0:
+            # Lightweight contracting gravity pull rings + tether (no SRCALPHA allocation).
+            for ring_i in range(2):
+                prog = 1.0 - ((self.age * 1.45 + ring_i * 0.5) % 1.0)
+                rr = max(self.radius + 6, round(self.radius + 110 * prog))
+                pygame.draw.circle(surface, (192, 118, 255), (round(pos.x), round(pos.y)), rr, 1)
+            pt = getattr(self, "_pull_target", None)
+            if pt is not None:
+                tp = pt - camera
+                if (tp - pos).length_squared() < 430 ** 2:
+                    pygame.draw.line(surface, (152, 82, 230), pos, tp, 3)
+                    pygame.draw.line(surface, (232, 184, 255), pos, tp, 1)
         if self.slow_time>0:
             pygame.draw.circle(surface,(119,219,255),pos,self.radius+9,2)
             for index in range(8):
                 p=pos+Vec(self.radius+12,0).rotate(index*45+self.age*12)
                 pygame.draw.line(surface,(198,244,255),p-Vec(3,0),p+Vec(3,0),2)
+        if getattr(self, "frozen_time", 0.0) > 0 or getattr(self, "frost_chill_time", 0.0) > 0:
+            draw_frozen(surface, pos, self.radius, getattr(self, "frozen_time", 0.0), getattr(self, "frost_chill_time", 0.0))
+        if getattr(self, "burn_time", 0.0) > 0:
+            draw_burn(surface, pos, self.radius, self.burn_time, getattr(self, "burn_stacks", 0), self.age)

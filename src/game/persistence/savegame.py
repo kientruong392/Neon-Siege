@@ -147,7 +147,7 @@ def validate(data, ships, enemy_types, levels, evolution_levels):
         raise SaveError("Invalid enemy list.")
     systems = validate_systems(data.get("systems"), len(enemy_records))
     cheats=extras["cheats"] if run["cheat_enabled"] else {}
-    voyage = validate_voyage(data.get("voyage"), cheats.get("armor_cap",ship["armor"] + 20 * systems["perks"].get("armor", 0)),cheats.get("energy_cap",100))
+    voyage = validate_voyage(data.get("voyage"), cheats.get("armor_cap",ship["armor"] + 20 * systems["perks"].get("armor", 0)),cheats.get("energy_cap",100 + 20 * systems["perks"].get("energy_core", 0)))
     if voyage["at_station"] != (mode == "rest"):
         raise SaveError("Inconsistent station checkpoint.")
     if voyage["at_station"] and (not run["stage_cleared"] or run["completed_levels"] % 5):
@@ -189,7 +189,7 @@ def validate(data, ships, enemy_types, levels, evolution_levels):
         raise SaveError("Unexpected ship evolution selection.")
     from game.entities.loot import PICKUPS, BUFF_DURATIONS
     buffs = data.get("buffs")
-    if (not isinstance(buffs, dict) or set(buffs) != set(BUFF_DURATIONS)
+    if (not isinstance(buffs, dict) or not set(buffs).issubset(set(BUFF_DURATIONS))
             or any(not check_value(value, "number") or not 0 <= value <= max(50, BUFF_DURATIONS[kind])
                    for kind, value in buffs.items())):
         raise SaveError("Invalid temporary buffs.")
@@ -216,9 +216,12 @@ def validate(data, ships, enemy_types, levels, evolution_levels):
     if not isinstance(pickups, list) or len(pickups) > 128:
         raise SaveError("Invalid pickup list.")
     for pickup in pickups:
-        check_record(pickup, PICKUP_FIELDS)
+        base_pickup = {k: v for k, v in pickup.items() if k != "tier"} if isinstance(pickup, dict) else pickup
+        check_record(base_pickup, PICKUP_FIELDS)
+        tier = pickup.get("tier", 1)
         if (pickup["kind"] not in PICKUPS or not 0 < pickup["life"] <= 22
-                or sum(part ** 2 for part in pickup["vel"]) > 64 ** 2):
+                or sum(part ** 2 for part in pickup["vel"]) > 64 ** 2
+                or type(tier) is not int or not 1 <= tier <= 3):
             raise SaveError("Invalid supply pickup.")
     for name, fields, limit in (("enemies", ENEMY_FIELDS, 250), ("bullets", BULLET_FIELDS, 1000),
                                 ("hostile_bullets", HOSTILE_FIELDS, 1000), ("danger_zones", ZONE_FIELDS, 100),
@@ -514,12 +517,13 @@ def migrate(data, ships, enemy_types):
     from game.entities.campaign import Boss, LEVELS
     boss = pack(Boss(index // 10), BOSS_FIELDS) if LEVELS[index].boss else None
     from game.systems.progression import default_systems
+    from game.entities.loot import BUFF_DURATIONS
     converted = dict(version=5, systems=default_systems(), saved_at=data.get("saved_at", timestamp()), mode="briefing", run=run,
                 seen_enemies=[kind for kind in data.get("seen_enemies", []) if kind in enemy_types],
                 pending_intel=[], upgrade_choices=[], enemies=[], bullets=[], bullet_hits=[],
                 hostile_bullets=[], danger_zones=[], medkits=[], boss=boss,
                 random_state=data.get("random_state", random.getstate()), migrated=True,
-                buffs={"damage": 0.0, "invulnerable": 0.0, "speed": 0.0, "rapid": 0.0}, pickups=[], prop_changes=[])
+                buffs={kind: 0.0 for kind in BUFF_DURATIONS}, pickups=[], prop_changes=[])
     return migrate(converted, ships, enemy_types)
 
 

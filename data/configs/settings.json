@@ -1,12 +1,26 @@
 {
-  "volume": 0.5242424242424243,
-  "game_volume": 0.5878787878787879,
-  "music_volume": 0.4818181818181818,
+  "volume": 0.5393939393939394,
+  "game_volume": 0.3181818181818182,
+  "music_volume": 0.1696969696969697,
   "resolution": [
     1888,
     974
   ],
-  "fullscreen": true,
+  "fullscreen": false,
   "borderless": true,
-  "game_speed": 1.0
+  "game_speed": 1.0,
+  "hud_scale": "medium",
+  "keybindings": {
+    "move_up": 119,
+    "move_down": 115,
+    "move_left": 97,
+    "move_right": 100,
+    "nitro": 1073742049,
+    "boost": 32,
+    "interact": 101,
+    "inventory": 98,
+    "character": 99,
+    "help": 1073741882,
+    "fullscreen": 1073741892
+  }
 }

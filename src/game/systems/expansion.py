@@ -161,11 +161,14 @@ class ExpeditionExpansion:
         return getattr(self,"extra",{}).get("cheats",{}).get(key,base) if self.cheat_enabled else base
 
     def energy_capacity(self):
-        return self.stat_override("energy_cap",100)
+        return self.stat_override("energy_cap", 100 + 20 * self.perks.get("energy_core", 0))
 
     def energy_recovery_rate(self):
-        ranks=tuning_ranks(SHIPS[self.ship_id],self.profile["tuning"].get(self.ship_id,{}))
-        return self.stat_override("energy_regen",3.6*(1+.04*ranks.get("core",0)))
+        ranks = tuning_ranks(SHIPS[self.ship_id], self.profile["tuning"].get(self.ship_id, {}))
+        core_bonus = 1 + .20 * self.perks.get("energy_core", 0)
+        anomaly_bonus = 1.80 if getattr(getattr(self, "sector_mission", None), "anomaly", "") == "energy_surge" else 1.0
+        lm_bonus = 2.0 if getattr(self, "landmark_buff", "") == "dreadnought" else 1.0
+        return self.stat_override("energy_regen", 3.6 * (1 + .04 * ranks.get("core", 0)) * core_bonus * anomaly_bonus * lm_bonus)
 
     def hp_regen(self):
         return self.stat_override("regen",SHIPS[self.ship_id]["regen"]+.6*self.perks.get("repair",0)) * (.35 if getattr(self,"radiation_time",0)>0 else 1)
@@ -187,23 +190,25 @@ class ExpeditionExpansion:
         if ship_id not in self.profile["crafted"] or ship_id=="falcon" or kind not in TUNING:
             return False
         rank = self.profile["tuning"].get(ship_id,{}).get(kind,0)
-        count = rank+1
+        cheat_free = bool(getattr(self, "cheat_enabled", False))
+        count = 0 if cheat_free else rank+1
         key = f"{ship_id}:{kind}"
         if rank>=tuning_limit(SHIPS[ship_id]):
-            self.workshop_status = f"Tier {SHIPS[ship_id]['tier']} tuning is maxed at rank {tuning_limit(SHIPS[ship_id])}."
+            self.workshop_status = f"Tier {SHIPS[ship_id]['tier']} upgrade is maxed at rank {tuning_limit(SHIPS[ship_id])}."
             return False
-        if self.profile["components"].get(key,0)<count:
-            self.workshop_status = "Need more secured parts for this tuning rank."
+        if not cheat_free and self.profile["components"].get(key,0)<count:
+            self.workshop_status = "Need more secured parts for this upgrade rank."
             return False
         candidate = copy.deepcopy(self.profile)
-        candidate["components"][key] -= count
-        if not candidate["components"][key]:
-            del candidate["components"][key]
+        if not cheat_free:
+            candidate["components"][key] -= count
+            if not candidate["components"][key]:
+                del candidate["components"][key]
         candidate["tuning"].setdefault(ship_id,{})[kind] = rank+1
         if not self.save_profile(candidate):
             return False
         self.profile = candidate
-        self.workshop_status = f"{TUNING[kind]['label']} upgraded to rank {rank+1}."
+        self.workshop_status = f"{TUNING[kind]['label']} upgraded to rank {rank+1}." + (" (CHEAT: FREE)" if cheat_free else "")
         self.audio.play("evolve")
         return True
 
@@ -245,10 +250,45 @@ class ExpeditionExpansion:
     def notice(self, message):
         self.save_toast, self.save_toast_timer = message, 2.5
 
-    def add_world_loot(self, position, kind, amount=1, key=""):
-        if len(self.world_loot)<256:
-            self.world_loot.append(WorldLoot(position,kind,amount,key))
-        elif kind=="credits":
+    def add_world_loot(self, position, kind, amount=1, key="", burst_speed=0.0):
+        origin = V(position)
+        if kind == "credits":
+            remaining = max(1, int(amount))
+            chunks = []
+            while remaining > 0:
+                if remaining <= 20:
+                    if remaining >= 7 and len(chunks) < 28 and random.random() < 0.6:
+                        piece = random.randint(1, remaining - 1)
+                    else:
+                        piece = remaining
+                elif len(chunks) >= 32:
+                    piece = min(20, remaining)
+                else:
+                    piece = random.randint(1, min(20, remaining))
+                piece = min(remaining, max(1, piece))
+                chunks.append(piece)
+                remaining -= piece
+            random.shuffle(chunks)
+            count = len(chunks)
+            base_ang = random.uniform(0, 360)
+            for idx, piece in enumerate(chunks):
+                if len(self.world_loot) < 256:
+                    if count > 1 or burst_speed > 0:
+                        ang = base_ang + (360.0 * idx / max(1, count)) + random.uniform(-18, 18)
+                        spd = (burst_speed if burst_speed > 0 else random.uniform(135, 240)) * random.uniform(0.72, 1.25)
+                        vel = V(1, 0).rotate(ang) * spd
+                        pos = origin + V(1, 0).rotate(ang) * random.uniform(6, 18)
+                    else:
+                        vel = V()
+                        pos = origin.copy()
+                    self.world_loot.append(WorldLoot(pos, "credits", piece, key, vel=vel))
+                else:
+                    self.award_parts(piece)
+            return
+        if len(self.world_loot) < 256:
+            vel = V(1, 0).rotate(random.uniform(0, 360)) * burst_speed if burst_speed > 0 else V()
+            self.world_loot.append(WorldLoot(origin, kind, amount, key, vel=vel))
+        elif kind == "credits":
             self.award_parts(amount)
 
     def make_rift_cache(self, position):
@@ -270,15 +310,24 @@ class ExpeditionExpansion:
             point = self.player+V(random.uniform(-half.x,half.x),random.uniform(-half.y,half.y))
             if (point-self.player).length_squared()>120**2 and not self.arena.blocked(point,42):
                 self.rift_cache = self.make_rift_cache(point)
-                self.notice("RIFT SUPPLY: DESTROY THE ARMORED CACHE")
+                self.notice("RIFT SUPPLY DETECTED: DESTROY TO CLAIM")
                 return True
         return False
 
     def open_rift_cache(self, crate):
-        self.add_world_loot(crate.pos,"credits",random.randint(50,100))
-        if random.random()<.10:
-            self.add_world_loot(crate.pos+V(32,0),"part",1,random.choice(tuple(progression.PART_KEYS)))
-        self.burst(crate.pos,(191,136,255),48,1.4)
+        from game.rendering.effects import NovaExplosion
+        total = random.randint(160 + self.stage.chapter * 35, 260 + self.stage.chapter * 50)
+        self.add_world_loot(crate.pos, "credits", total, burst_speed=275.0)
+        if random.random() < .18:
+            self.add_world_loot(crate.pos + V(32, 0), "part", 1, random.choice(tuple(progression.PART_KEYS)), burst_speed=175.0)
+        self.nova_blasts.append(NovaExplosion(crate.pos, 155))
+        self.combat_rings.append([crate.pos.copy(), 155, .48, (191, 136, 255)])
+        self.combat_rings.append([crate.pos.copy(), 110, .38, (255, 222, 102)])
+        self.combat_rings.append([crate.pos.copy(), 68, .28, (245, 250, 255)])
+        self.burst(crate.pos, (191, 136, 255), 42, 1.5)
+        self.burst(crate.pos, (255, 222, 102), 34, 1.35)
+        self.combat_text(crate.pos - V(0, 26), f"RIFT SUPPLY +{total} CR", (255, 222, 102), 1.45)
+        self.shake_timer = max(self.shake_timer, .42)
         self.audio.play("nova_blast")
         self.rift_cache = None
 
@@ -342,7 +391,7 @@ class ExpeditionExpansion:
         elif data["effect"] in ("heal","energy"):
             self.extra["serums"][data["effect"]] = [float(data["duration"]),data["amount"]/data["duration"]]
         else:
-            self.buffs[data["effect"]] = max(self.buffs[data["effect"]],data["duration"])
+            self.apply_buff(data["effect"], data["duration"], data.get("tier", 2))
         self.extra["items"][key] -= 1
         if not self.extra["items"][key]:
             del self.extra["items"][key]
@@ -377,19 +426,19 @@ class ExpeditionExpansion:
         self.shop_tab = "parts"
         self.shop_page = 0
         self.police_active=False
-        if restoring and self.extra["station_crimes"]>=100:self.start_police_chase()
+        if restoring and self.extra["station_crimes"]>=30:self.start_police_chase()
 
     def break_station_junk(self, junk):
         if junk.key in self.extra["station_broken"]:
             return
         self.extra["station_broken"].append(junk.key)
         self.extra["station_crimes"] += 1
-        self.award_parts(3,junk.pos)
+        self.award_parts(1,junk.pos)
         self.burst(junk.pos,junk.color,7,.35)
-        if self.extra["station_crimes"]==50:
+        if self.extra["station_crimes"]==15:
             self.save_toast="SPACE POLICE WARNING: STOP DESTROYING STATION PROPERTY"
             self.save_toast_timer=6
-        if self.extra["station_crimes"]>=100 and self.mode=="rest" and not self.police_active:
+        if self.extra["station_crimes"]>=30 and self.mode=="rest" and not self.police_active:
             self.start_police_chase()
 
     def start_police_chase(self):
@@ -438,6 +487,11 @@ class ExpeditionExpansion:
         self.charge_time = self.boost_left = self.dash_remaining = 0.0
 
     def begin_player_death(self):
+        from game.systems.heavy_weapons import detonate_lance_zone
+        from game.systems.status_effects import clear_player_burn
+        if getattr(self, "lance_zone", None) is not None:
+            detonate_lance_zone(self)
+        clear_player_burn(self)
         self.lives -= 1
         if self.lives>0:
             self.begin_frozen_scene("respawn")
@@ -481,6 +535,7 @@ class ExpeditionExpansion:
         return True
 
     def fire_titan_beam(self):
+        ship=SHIPS["titan"]
         direction=self.aim_direction()
         end=self.laser_path(direction)
         length=(end-self.player).length()
@@ -495,29 +550,63 @@ class ExpeditionExpansion:
         self.titan_beams.append((self.player.copy()+direction*25,end.copy(),.14))
         for sign in (-1,1):
             side=direction.rotate(90)*sign*33
-            laser=self.Bullet(self.player+direction*30+side,direction,SHIPS["titan"])
-            laser.radius=SHIPS["titan"]["side_bullet_radius"]
-            laser.vel=direction*SHIPS["titan"]["side_bullet_speed"]
+            laser=self.Bullet(self.player+direction*30+side,direction,ship)
+            laser.radius=ship["side_bullet_radius"]
+            laser.vel=direction*ship["side_bullet_speed"]
             laser.damage=self.weapon_damage();laser.source="titan"
             self.bullets.append(laser)
+        # Fire 1 homing missile per primary shot; after 4 shots, reload for 3.0s.
+        rack = getattr(self, "titan_missiles_left", 4)
+        if rack > 0:
+            slot_idx = max(0, min(3, 4 - rack))
+            sign = (-1.5, -0.5, 0.5, 1.5)[slot_idx]
+            position = self.player + direction.rotate(90) * (sign * 28)
+            targets = sorted((target for target in self.targets() if (target.pos - self.player).length_squared() < 680 ** 2),
+                             key=lambda target: (target.pos - self.player).length_squared())
+            target_pos = targets[0].pos if targets else self.player + (self.mouse_position() - V(self.world_size()) / 2) / max(.5, self.zoom)
+            mvec = target_pos - position
+            if not mvec.length_squared():
+                mvec = direction.copy()
+                target_pos = position + direction * 120
+            mdir = mvec.normalize()
+            missile = self.Bullet(position, mdir, ship, "missile")
+            missile.source = "titan"
+            missile.aim_target = V(target_pos)
+            missile.vel = mdir * ship.get("rocket_speed", 270)
+            missile.damage = ship["missile_damage"] * self.weapon_damage() / ship["damage"]
+            missile.radius = 8
+            missile.blast_radius = 95
+            missile.pierce = 0
+            self.bullets.append(missile)
+            self.titan_missiles_left = rack - 1
+            if self.titan_missiles_left <= 0:
+                self.missile_timer = ship.get("missile_delay", 3.0)
+            self.audio.weapon(self.ship_id, "missile")
         self.shot_timer=self.weapon_delay()
         self.audio.weapon(self.ship_id)
         self.emit_fleet_fx("muzzle",self.player+direction*25,direction,scale=1.1)
+
+    def nova_flower_heal(self, base=20):
+        return base + 0.35 * self.weapon_damage()
 
     def nova_chain(self, victim, bullet):
         center = victim.pos.copy() if victim is not None else bullet.pos.copy()
         self.nova_chain_effects.append((center.copy(),center.copy(),.65))
         self.burst(center,(255,142,218),12,.7)
-        if victim is None or isinstance(victim,(Enemy,Boss)):
-            if random.random()<.10:
-                self.add_world_loot(center,"flower",25)
+        is_heavy_orb = bullet.radius >= SHIPS["nova"]["bullet_radius"] * 2
+        if is_heavy_orb:
+            from game.systems.heavy_weapons import spawn_nova_heal_zone
+            spawn_nova_heal_zone(self, center)
+        elif victim is None or isinstance(victim,(Enemy,Boss)):
+            if random.random()<.05:
+                self.add_world_loot(center,"flower",20)
         candidates = sorted((x for x in self.targets() if x is not victim and (x.pos-center).length_squared()<175**2),
                             key=lambda x:(x.pos-center).length_squared())[:3]
         for index,target in enumerate(candidates):
             self.nova_chain_effects.append((center.copy(),target.pos.copy(),.65))
             self.damage_target(target,bullet.damage*.40)
-            if random.random()<.10:
-                self.add_world_loot(target.pos,"flower",25)
+            if not is_heavy_orb and random.random()<.05:
+                self.add_world_loot(target.pos,"flower",20)
             self.burst(target.pos,(255,137,212),12,.7)
         self.audio.play("bloom")
         self.nova_chain_effects=self.nova_chain_effects[-48:]
@@ -547,7 +636,7 @@ class ExpeditionExpansion:
                 self.extra["serums"][key][0]=remaining
         self.nova_chain_effects = [(a,b,life-dt) for a,b,life in self.nova_chain_effects if life>dt]
         for loot in self.world_loot:
-            loot.update(dt,self.player)
+            loot.update(dt,self.player,self.pickup_radius())
             if (loot.pos-self.player).length_squared()<(self.player_radius+16)**2:
                 if loot.kind=="credits":
                     self.award_parts(loot.amount,loot.pos)
@@ -557,7 +646,7 @@ class ExpeditionExpansion:
                 elif loot.kind=="item":
                     self.extra["items"][loot.key] = min(999,self.extra["items"].get(loot.key,0)+loot.amount)
                 else:
-                    self.heal_feedback(loot.amount)
+                    self.heal_feedback(self.nova_flower_heal(loot.amount) if loot.kind=="flower" else loot.amount)
                 loot.life = 0
                 self.audio.play("heal" if loot.kind=="flower" else "ui")
         self.world_loot = [loot for loot in self.world_loot if loot.life>0
@@ -598,6 +687,9 @@ class ExpeditionExpansion:
                                 self.apply_status(target,"stun",1.5)
                             if kind=="frost_trap":
                                 self.apply_status(target,"slow",2.5)
+                            if kind=="grenade":
+                                from game.systems.status_effects import apply_actor_burn
+                                apply_actor_burn(self, target, 2.0, 14.0)
                 self.combat_rings.append([prop["pos"].copy(),radius,.4,ITEMS[kind]["color"]])
                 prop["pulse"] = 1.0
                 if kind in ("grenade","emp","mine"):
@@ -659,7 +751,7 @@ class ExpeditionExpansion:
                             self.elapsed*(index+1),self.elapsed*(index+1)+3.6,3)
                 if cache.age>=.4:
                     cache.draw(surface,camera)
-                    label(surface,f"RIFT CACHE {math.ceil(cache.hp)}/{cache.max_hp}",p+V(0,-55),(207,166,255),12)
+                    label(surface,f"RIFT SUPPLY {math.ceil(cache.hp)}/{cache.max_hp}",p+V(0,-58),(207,166,255),12)
         for a,b,life in self.nova_chain_effects:
             color=(255,130+round(80*life/.65),224)
             pygame.draw.line(surface,color,a-camera,b-camera,3)
@@ -729,12 +821,17 @@ class ExpeditionExpansion:
             pygame.draw.arc(surface,color,(center.x-radius,center.y-radius,radius*2,radius*2),math.pi,
                             math.pi+max(.01,fraction)*math.pi,3)
         elif key=="titan":
-            fraction=1-min(1,self.missile_timer/max(.01,ship["missile_delay"]))
-            for sign in (-1.5,-.5,.5,1.5):
-                p=center+V(sign*14,-radius)
-                pygame.draw.polygon(surface,color,[p+V(0,-7),p+V(5,5),p+V(-5,5)],0 if fraction>.95 else 1)
-            pygame.draw.arc(surface,color,(center.x-radius,center.y-radius,radius*2,radius*2),math.pi,
-                            math.pi+max(.01,fraction)*math.pi,2)
+            rack = getattr(self, "titan_missiles_left", 4)
+            if rack > 0:
+                fraction = rack / 4.0
+            else:
+                fraction = 1 - min(1, self.missile_timer / max(.01, ship.get("missile_delay", 3.0)))
+            for idx, sign in enumerate((-1.5, -.5, .5, 1.5)):
+                p = center + V(sign * 14, -radius)
+                loaded = idx < rack
+                pygame.draw.polygon(surface, color, [p + V(0, -7), p + V(5, 5), p + V(-5, 5)], 0 if loaded else 1)
+            pygame.draw.arc(surface, color, (center.x - radius, center.y - radius, radius * 2, radius * 2), math.pi,
+                            math.pi + max(.01, fraction) * math.pi, 2)
         else:
             count = 5 if key=="hydra" else 6 if key=="nova" else 2 if key in ("titan","bulwark","raptor") else 3 if key=="specter" else 1
             for index in range(count):

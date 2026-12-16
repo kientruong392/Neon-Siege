@@ -171,6 +171,112 @@ def _near_star_tile(seed, cx, cy):
     return tuple(stars)
 
 
+@lru_cache(maxsize=48)
+def _midground_tile(seed, chapter, cx, cy):
+    """Cached 768px midground atmospheric parallax tile per chapter (zero combat RNG)."""
+    size = 768
+    tile = pygame.Surface((size, size), pygame.SRCALPHA)
+    rng = random.Random(stable_seed(seed, chapter, cx, cy, "midground"))
+    style = SPACE_THEMES[chapter]
+    gas = style["gas"]
+    dust = style["dust"]
+    if chapter == 0:
+        # Orbital Ruins: massive broken orbital ring arcs & distant derelict cruiser silhouettes
+        if rng.random() < 0.72:
+            rx, ry = rng.randint(120, size - 120), rng.randint(120, size - 120)
+            rad = rng.randint(135, 240)
+            a0 = rng.uniform(0, math.tau)
+            span = rng.uniform(0.8, 1.8)
+            rect = pygame.Rect(rx - rad, ry - rad, rad * 2, rad * 2)
+            pygame.draw.arc(tile, (*gas, 42), rect, a0, a0 + span, 9)
+            pygame.draw.arc(tile, (*dust, 34), rect.inflate(-14, -14), a0 + 0.08, a0 + span - 0.08, 2)
+            for k in range(5):
+                ang = a0 + span * (k / 4.0)
+                p1 = Vec(rx + math.cos(ang) * (rad - 12), ry - math.sin(ang) * (rad - 12))
+                p2 = Vec(rx + math.cos(ang) * (rad + 6), ry - math.sin(ang) * (rad + 6))
+                pygame.draw.line(tile, (*dust, 38), p1, p2, 2)
+        for _ in range(rng.randint(1, 2)):
+            px, py = rng.randint(110, size - 110), rng.randint(110, size - 110)
+            ang = rng.uniform(0, 360)
+            length = rng.randint(85, 165)
+            w = rng.randint(20, 36)
+            d = Vec(1, 0).rotate(ang)
+            s = d.rotate(90)
+            hull = [Vec(px, py) + d * length * .5, Vec(px, py) + d * length * .15 + s * w * .5,
+                    Vec(px, py) - d * length * .5 + s * w * .38, Vec(px, py) - d * length * .5 - s * w * .38,
+                    Vec(px, py) + d * length * .15 - s * w * .5]
+            pygame.draw.polygon(tile, (14, 28, 46, 54), hull)
+            pygame.draw.polygon(tile, (*dust, 36), hull, 1)
+    elif chapter == 1:
+        # Asteroid Frontier: sweeping amber dust ribbons & distant shadowed mining silhouettes
+        for _ in range(rng.randint(2, 4)):
+            p0 = Vec(rng.randint(40, size - 40), rng.randint(40, size - 40))
+            d = Vec(1, 0.35).normalize().rotate(rng.uniform(-14, 14))
+            length = rng.randint(150, 300)
+            pygame.draw.line(tile, (*dust, 22), p0 - d * length * .5, p0 + d * length * .5, rng.randint(10, 22))
+            pygame.draw.line(tile, (*dust, 34), p0 - d * length * .42, p0 + d * length * .42, 2)
+        for _ in range(rng.randint(1, 3)):
+            c = Vec(rng.randint(120, size - 120), rng.randint(120, size - 120))
+            rx, ry = rng.randint(46, 98), rng.randint(36, 78)
+            pts = polygon(c, rx, ry, stable_seed(seed, cx, cy, _), sides=8)
+            pygame.draw.polygon(tile, (38, 24, 18, 52), pts)
+            pygame.draw.polygon(tile, (*dust, 32), pts, 1)
+    elif chapter == 2:
+        # Nebula Storm: lush layered emerald volumetric clouds & faint bioluminescent glow
+        for _ in range(rng.randint(3, 5)):
+            c = Vec(rng.randint(130, size - 130), rng.randint(130, size - 130))
+            rad = rng.randint(85, 165)
+            pygame.draw.circle(tile, (*gas, 22), c, rad)
+            pygame.draw.circle(tile, (*dust, 18), c + Vec(rng.randint(-28, 28), rng.randint(-22, 22)), round(rad * .62))
+            pygame.draw.circle(tile, (165, 255, 195, 14), c, round(rad * .32))
+    elif chapter == 3:
+        # Supernova: sweeping solar corona prominence arcs & glowing ember curtains
+        for _ in range(rng.randint(2, 4)):
+            cx0, cy0 = rng.randint(120, size - 120), rng.randint(120, size - 120)
+            rad = rng.randint(95, 210)
+            a0 = rng.uniform(0, math.tau)
+            rect = pygame.Rect(cx0 - rad, cy0 - rad, rad * 2, rad * 2)
+            pygame.draw.arc(tile, (*gas, 36), rect, a0, a0 + rng.uniform(0.9, 2.0), rng.randint(6, 12))
+            pygame.draw.arc(tile, (255, 188, 92, 28), rect.inflate(-10, -10), a0 + 0.12, a0 + 1.1, 2)
+        for _ in range(18):
+            ex, ey = rng.randint(20, size - 20), rng.randint(20, size - 20)
+            pygame.draw.circle(tile, (255, 165, 88, 42), (ex, ey), rng.randint(1, 3))
+    else:
+        # Event Horizon: concentric gravitational lensing arcs & ghostly void monolith shards
+        for _ in range(rng.randint(1, 2)):
+            c = Vec(rng.randint(160, size - 160), rng.randint(160, size - 160))
+            for k in range(3):
+                r = rng.randint(68, 170) + k * 22
+                a0 = rng.uniform(0, math.tau)
+                pygame.draw.arc(tile, (*dust, 30 - k * 6), (c.x - r, c.y - r, r * 2, r * 2), a0, a0 + 1.7, 2)
+        for _ in range(rng.randint(2, 4)):
+            p = Vec(rng.randint(90, size - 90), rng.randint(90, size - 90))
+            h = rng.randint(48, 110)
+            w = rng.randint(12, 24)
+            ang = rng.uniform(0, 360)
+            d = Vec(0, 1).rotate(ang)
+            s = d.rotate(90)
+            shard = [p - d * h * .55, p + s * w * .5, p + d * h * .55, p - s * w * .5]
+            pygame.draw.polygon(tile, (24, 14, 48, 62), shard)
+            pygame.draw.polygon(tile, (*dust, 38), shard, 1)
+    return tile
+
+
+def draw_midground_parallax(surface, camera, elapsed, chapter, seed):
+    """Mid-depth atmospheric parallax layer (0.24x camera speed) for cinematic depth."""
+    drift_table = ((1.8, 0.5), (4.2, 1.4), (2.4, -1.6), (3.4, 1.1), (-1.5, 2.2))
+    dx, dy = drift_table[max(0, min(4, int(chapter)))]
+    offset = camera * .24 + Vec(elapsed * dx, elapsed * dy)
+    ox, oy = round(offset.x), round(offset.y)
+    size = 768
+    first_x, first_y = math.floor(ox / size), math.floor(oy / size)
+    last_x = math.floor((ox + surface.get_width()) / size)
+    last_y = math.floor((oy + surface.get_height()) / size)
+    for cx in range(first_x, last_x + 1):
+        for cy in range(first_y, last_y + 1):
+            surface.blit(_midground_tile(seed, chapter, cx, cy), (cx * size - ox, cy * size - oy))
+
+
 def draw_near_stars(surface, camera, elapsed, seed):
     # A faster star/dust layer makes camera movement read as flight, not a floor.
     offset = camera * .38 + Vec(elapsed * .6, -elapsed * .25)
@@ -190,20 +296,46 @@ def polygon(center, radius_x, radius_y, seed, sides=9):
             for i in range(sides)]
 
 
-@lru_cache(maxsize=128)
-def _nebula_fragment(key, size, angle):
-    image = pygame.transform.grayscale(ART.get(key, size, angle))
-    image.fill((115, 255, 155, 255), special_flags=pygame.BLEND_RGBA_MULT)
+def terrain_tint(chapter, level_number=1):
+    """Distinct chapter-themed collidable terrain tint with subtle per-level shift."""
+    # (start_rgb, end_rgb) across levels 1..20 of each chapter
+    palettes = (
+        ((105, 205, 255), (145, 238, 255)),  # Ch1 Orbital Ruins: steel-cyan / ice-blue
+        ((255, 182, 104), (242, 134, 78)),   # Ch2 Asteroid Frontier: amber / copper ore
+        ((115, 255, 155), (85, 238, 175)),   # Ch3 Nebula Storm: emerald / neon green
+        ((255, 132, 88),  (255, 86, 108)),   # Ch4 Supernova: solar orange-red / magma crimson
+        ((190, 128, 255), (225, 108, 255)),  # Ch5 Event Horizon: void violet / ultraviolet
+    )
+    a, b = palettes[max(0, min(4, int(chapter)))]
+    t = max(0.0, min(1.0, (int(level_number) - 1) / 19.0))
+    return tuple(round(ca + (cb - ca) * t) for ca, cb in zip(a, b))
+
+
+@lru_cache(maxsize=256)
+def _themed_debris(key, size, angle, tint):
+    base = ART.get(key, size, angle)
+    image = pygame.transform.grayscale(base)
+    image.fill((*tint, 255), special_flags=pygame.BLEND_RGBA_MULT)
+    # Subtle brightness boost on edges so themed solid rocks stand out sharply.
+    boost = tuple(min(255, c // 6) for c in tint)
+    glow_layer = pygame.Surface(image.get_size(), pygame.SRCALPHA)
+    glow_layer.blit(image, (0, 0))
+    glow_layer.fill((*boost, 0), special_flags=pygame.BLEND_RGBA_ADD)
+    image.blit(glow_layer, (0, 0), special_flags=pygame.BLEND_RGB_MAX)
     return image
 
 
-def make_debris_sprite(size, chapter, seed):
+@lru_cache(maxsize=128)
+def _nebula_fragment(key, size, angle):
+    return _themed_debris(key, size, angle, (115, 255, 155))
+
+
+def make_debris_sprite(size, chapter, seed, level_number=1):
     keys = (("wreck", "asteroid"), ("rust_rock", "asteroid"), ("asteroid", "wreck"),
             ("rust_rock", "wreck"), ("wreck", "asteroid"))[chapter]
     key = keys[seed % len(keys)]
-    if chapter == 2:
-        return _nebula_fragment(key, (size[0] + 12, size[1] + 12), seed % 360 // 10 * 10)
-    return ART.get(key, (size[0] + 12, size[1] + 12), angle=seed % 360)
+    tint = terrain_tint(chapter, level_number)
+    return _themed_debris(key, (size[0] + 12, size[1] + 12), seed % 360 // 10 * 10, tint)
 
 
 def draw_space_field(surface, point, radius, chapter, state, elapsed, phase):

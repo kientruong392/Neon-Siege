@@ -6,7 +6,7 @@ import pygame
 from game.entities.campaign import CHAPTERS, circle_rect
 from game.entities.loot import SupplyCrate, RESPAWN_SECONDS
 from game.rendering.terrain_art import (float_offset, stream_offset, stable_seed, make_space_tile, planet_sprite,
-                         draw_near_stars, make_debris_sprite, draw_space_field)
+                         draw_near_stars, draw_midground_parallax, make_debris_sprite, draw_space_field, terrain_tint)
 
 Vec = pygame.Vector2
 CHUNK_SIZE = 512
@@ -41,6 +41,7 @@ class StreamingWorld:
         self.origin = Vec(origin)
         self.chunks = {}
         self.prop_chunks = {}
+        self.landmarks = {}
         self.sky_cache = OrderedDict()
         self.sky_cache_limit = 12
         self.motion_chunks = {}
@@ -69,18 +70,51 @@ class StreamingWorld:
         if self.spec.bonus:
             return obstacles, fields
         # A boss gets a clear local arena, while exploration remains unbounded.
-        safe_radius = 620 if self.spec.boss else 200
-        for _ in range(rng.randint(1, 3)):
-            center = Vec(cx * CHUNK_SIZE + rng.randint(70, 442), cy * CHUNK_SIZE + rng.randint(70, 442))
-            if (center - self.origin).length_squared() < safe_radius ** 2:
+        safe_radius = 620 if self.spec.boss else 220
+        # Sparse solid terrain (~72% fewer obstacles) with strong size contrast: tiny -> colossal.
+        spawn_count = 0
+        if rng.random() < 0.48:
+            spawn_count = 1
+            if rng.random() < 0.14:
+                spawn_count = 2
+        for slot_idx in range(spawn_count):
+            roll = rng.random()
+            if slot_idx == 1 or roll < 0.32:
+                # Tiny / small debris shard
+                base_w, base_h = rng.randint(26, 52), rng.randint(24, 50)
+            elif roll < 0.62:
+                # Medium asteroid / wreck
+                base_w, base_h = rng.randint(68, 114), rng.randint(62, 108)
+            elif roll < 0.85:
+                # Large chunky formation
+                base_w, base_h = rng.randint(135, 198), rng.randint(120, 184)
+            else:
+                # Colossal monolith (up to ~300px, massive visual landmark)
+                base_w, base_h = rng.randint(220, 300), rng.randint(185, 275)
+            if rng.random() < 0.5:
+                base_w, base_h = base_h, base_w
+            pad = max(base_w, base_h) // 2 + 12
+            lo = min(220, max(56, pad))
+            hi = max(lo + 1, CHUNK_SIZE - lo)
+            center = Vec(cx * CHUNK_SIZE + rng.randint(lo, hi), cy * CHUNK_SIZE + rng.randint(lo, hi))
+            if (center - self.origin).length_squared() < (safe_radius + pad) ** 2:
                 continue
-            width, height = rng.randint(40, 100), rng.randint(38, 95)
-            obstacles.append(pygame.Rect(round(center.x - width / 2), round(center.y - height / 2), width, height))
+            candidate = pygame.Rect(round(center.x - base_w / 2), round(center.y - base_h / 2), base_w, base_h)
+            if any(candidate.inflate(48, 48).colliderect(existing) for existing in obstacles):
+                continue
+            obstacles.append(candidate)
         if self.spec.chapter and not self.spec.boss:
-            for _ in range(rng.randint(0, 2)):
-                center = Vec(cx * CHUNK_SIZE + rng.randint(90, 422), cy * CHUNK_SIZE + rng.randint(90, 422))
-                if (center - self.origin).length_squared() > 190 ** 2:
-                    fields.append((center, rng.randint(42, 65), rng.uniform(0, 6)))
+            if self.spec.chapter == 4:
+                # Chapter 5 black holes: rarer (~72% lower density) and slightly larger landmarks.
+                if rng.random() < 0.28:
+                    center = Vec(cx * CHUNK_SIZE + rng.randint(100, 412), cy * CHUNK_SIZE + rng.randint(100, 412))
+                    if (center - self.origin).length_squared() > 280 ** 2:
+                        fields.append((center, rng.randint(50, 72), rng.uniform(0, 6)))
+            else:
+                for _ in range(rng.randint(0, 2)):
+                    center = Vec(cx * CHUNK_SIZE + rng.randint(90, 422), cy * CHUNK_SIZE + rng.randint(90, 422))
+                    if (center - self.origin).length_squared() > 190 ** 2:
+                        fields.append((center, rng.randint(42, 65), rng.uniform(0, 6)))
         return obstacles, fields
 
     def generate_props(self, key):
@@ -177,7 +211,8 @@ class StreamingWorld:
             for rect in obstacles:
                 if circle_rect(position, max(1,radius), rect):
                     ident = id(rect)
-                    self.terrain_health[ident] = self.terrain_health.get(ident, 180.) - damage
+                    base_hp = max(140.0, (rect.width * rect.height) / 42.0)
+                    self.terrain_health[ident] = self.terrain_health.get(ident, base_hp) - damage
                     if self.terrain_health[ident] <= 0:
                         obstacles.remove(rect)
                         self.motion_chunks[key] = [m for m in self.motion_chunks[key] if m.target is not rect]
@@ -204,9 +239,17 @@ class StreamingWorld:
                 del self.chunks[key]
                 self.prop_chunks.pop(key, None)
                 self.motion_chunks.pop(key, None)
+                self.landmarks.pop(key, None)
+        from game.systems.sector_features import generate_chunk_landmark
         for key in wanted:
             if key not in self.chunks:
                 self.chunks[key] = self.generate(key)
+                cand = generate_chunk_landmark(self.spec, self.seed, self.origin, *key, CHUNK_SIZE)
+                if cand is not None and any(
+                        other is not None and (cand["anchor"] - other["anchor"]).length_squared() < 1550 ** 2
+                        for other in self.landmarks.values()):
+                    cand = None
+                self.landmarks[key] = cand
                 obstacles, fields = self.chunks[key]
                 self.motion_chunks[key] = [FloatState(rect, stable_seed(self.seed, self.spec.index, *key, index), 40)
                                            for index, rect in enumerate(obstacles)]
@@ -254,7 +297,7 @@ class StreamingWorld:
                            math.ceil(abs(delta[1]) + radius * 2 + 3))
         # Most objects are flying through empty space. Gather/prune candidates once,
         # rather than repeating chunk and supply queries for both axes and overlap.
-        solids = [rect for obstacles, _ in self.nearby(result, reach + 110)
+        solids = [rect for obstacles, _ in self.nearby(result, reach + 220)
                   for rect in obstacles if rect.colliderect(path)]
         # Supply pods are movable, never a wall. Ships push them out of the way.
         for crate in self.crates_near(end, radius + 45):
@@ -300,14 +343,14 @@ class StreamingWorld:
 
     def blocked(self, position, radius=1):
         return any(circle_rect(position, max(1, radius), rect)
-                   for obstacles, _ in self.nearby(position, radius + 100) for rect in obstacles)
+                   for obstacles, _ in self.nearby(position, radius + 210) for rect in obstacles)
 
     def clear_position(self, position, radius=1):
         point = Vec(position)
         if not self.blocked(point, radius):
             return point
         # Teleports/spawn formations must resolve outside the moving metal.
-        for distance in range(35, 351, 35):
+        for distance in range(40, 441, 40):
             for angle in range(0, 360, 30):
                 candidate = point + Vec(distance, 0).rotate(angle)
                 if not self.blocked(candidate, radius):
@@ -328,23 +371,23 @@ class StreamingWorld:
                 if any((position - center).length_squared() < radius ** 2 for center, radius, _ in fields):
                     return .62
         elif self.spec.chapter == 4:
-            for _, fields in self.nearby(position, 220):
-                if any((position - center).length_squared() < (radius * 2.4) ** 2 for center, radius, _ in fields):
-                    return .45
+            for _, fields in self.nearby(position, 240):
+                if any((position - center).length_squared() < (radius * 2.8) ** 2 for center, radius, _ in fields):
+                    return .90
         return 1.0
 
     def force(self, position):
         force = Vec()
         if self.spec.chapter == 4:
-            for _, fields in self.nearby(position, 220):
+            for _, fields in self.nearby(position, 290):
                 for center, radius, _ in fields:
                     offset = center - position
                     distance = offset.length()
-                    reach = radius * 2.5
+                    reach = radius * 3.15
                     if 1 < distance < reach:
-                        force += offset / distance * 145 * (0.55 + 0.45 * (1 - distance / reach))
-            if force.length_squared() > 165 ** 2:
-                force.scale_to_length(165)
+                        force += offset / distance * 250 * (0.46 + 0.54 * (1 - distance / reach))
+            if force.length_squared() > 285 ** 2:
+                force.scale_to_length(285)
         return force
 
     def dangerous(self, position, radius, elapsed):
@@ -380,6 +423,7 @@ class StreamingWorld:
         for cx in range(first[0], last[0] + 1):
             for cy in range(first[1], last[1] + 1):
                 surface.blit(self.sky_tile((cx, cy)), Vec(cx * CHUNK_SIZE, cy * CHUNK_SIZE) - offset)
+        draw_midground_parallax(surface, camera, elapsed, self.spec.chapter, self.seed)
         draw_near_stars(surface, camera, elapsed, self.seed)
 
     def prepare_view(self, surface, elapsed, camera, stage_time=None, progress=None):
@@ -392,8 +436,8 @@ class StreamingWorld:
         last = self.key(offset + Vec(surface.get_size()) - Vec(1))
         tiles = [(cx, cy) for cx in range(first[0], last[0] + 1)
                  for cy in range(first[1], last[1] + 1)]
-        view = pygame.Rect(round(camera.x - 100), round(camera.y - 100),
-                           surface.get_width() + 200, surface.get_height() + 200)
+        view = pygame.Rect(round(camera.x - 220), round(camera.y - 220),
+                           surface.get_width() + 440, surface.get_height() + 440)
         debris = [motion for motions in self.motion_chunks.values() for motion in motions
                   if isinstance(motion.target, pygame.Rect) and view.colliderect(motion.target)
                   and motion.sprite is None]
@@ -405,7 +449,7 @@ class StreamingWorld:
             if progress:
                 progress(completed / total, f"Starfield tiles: {index + 1} of {len(tiles)}")
         for index, motion in enumerate(debris):
-            motion.sprite = make_debris_sprite(motion.anchor.size, self.spec.chapter, motion.seed)
+            motion.sprite = make_debris_sprite(motion.anchor.size, self.spec.chapter, motion.seed, self.spec.number)
             completed += 1
             if progress:
                 progress(completed / total, f"Drifting scenery: {index + 1} of {len(debris)}")
@@ -416,9 +460,11 @@ class StreamingWorld:
     def draw(self, surface, elapsed, camera, stage_time=None):
         # Draw never advances motion: menus/pause freeze physics and all drift.
         self.draw_background(surface, elapsed, camera)
-        view = pygame.Rect(round(camera.x - 100), round(camera.y - 100),
-                           surface.get_width() + 200, surface.get_height() + 200)
+        view = pygame.Rect(round(camera.x - 220), round(camera.y - 220),
+                           surface.get_width() + 440, surface.get_height() + 440)
         hazard_time = elapsed if stage_time is None else stage_time
+        from game.systems.sector_features import draw_landmarks
+        draw_landmarks(surface, self, camera, elapsed, hazard_time)
         for key, (obstacles, fields) in self.chunks.items():
             tile = pygame.Rect(round(key[0] * CHUNK_SIZE + self.flow.x - DRIFT_MARGIN),
                                round(key[1] * CHUNK_SIZE + self.flow.y - DRIFT_MARGIN),
@@ -435,21 +481,25 @@ class StreamingWorld:
                 if not isinstance(motion.target, pygame.Rect) or not view.colliderect(motion.target):
                     continue
                 if motion.sprite is None:
-                    motion.sprite = make_debris_sprite(motion.anchor.size, self.spec.chapter, motion.seed)
+                    motion.sprite = make_debris_sprite(motion.anchor.size, self.spec.chapter, motion.seed, self.spec.number)
                 spin = (.65 + motion.seed % 7 * .1) * (1 if motion.seed % 2 else -1)
                 angle = (motion.seed % 25 - 12) + self.motion_age * spin + math.sin(self.motion_age * .15 + motion.seed % 17) * 9
                 image = pygame.transform.rotate(motion.sprite, angle)
                 point = motion.pos - camera
                 surface.blit(image, image.get_rect(center=point))
 
-    def draw_radar(self, surface, player, game=None):
+    def draw_radar(self, surface, player, game=None, ui_scale=1.0):
         """Player-centered tactical minimap matching the Rest Station radar style."""
-        frame = pygame.Rect(surface.get_width() - 192, surface.get_height() - 211, 172, 143)
+        w_box = max(116, round(172 * ui_scale))
+        h_box = max(96, round(143 * ui_scale))
+        margin_r = round(20 * ui_scale)
+        margin_b = round(68 * ui_scale)
+        frame = pygame.Rect(surface.get_width() - w_box - margin_r, surface.get_height() - h_box - margin_b, w_box, h_box)
         layer = pygame.Surface(frame.size, pygame.SRCALPHA)
         pygame.draw.rect(layer, (4, 12, 24, 135), layer.get_rect())
         pygame.draw.rect(layer, (50, 78, 96, 180), layer.get_rect(), 1)
         center = Vec(frame.width / 2, frame.height / 2)
-        scale = 0.06  # ~2860 x 2380 world-unit tactical radar window
+        scale = 0.06 * ui_scale  # scales radar display size proportionally while keeping world range consistent
         radar_range = 1500
         inner = pygame.Rect(3, 3, frame.width - 6, frame.height - 6)
 
@@ -464,9 +514,11 @@ class StreamingWorld:
         # Subtle radar grid rings & crosshair matching the harbor aesthetic.
         pygame.draw.line(layer, (24, 46, 66, 95), (center.x, 4), (center.x, frame.height - 5), 1)
         pygame.draw.line(layer, (24, 46, 66, 95), (4, center.y), (frame.width - 5, center.y), 1)
-        pygame.draw.circle(layer, (28, 54, 76, 95), (round(center.x), round(center.y)), 42, 1)
+        pygame.draw.circle(layer, (28, 54, 76, 95), (round(center.x), round(center.y)), max(16, round(42 * ui_scale)), 1)
 
         # Nearby drifting terrain obstacles & hazard fields.
+        obs_col = terrain_tint(self.spec.chapter, self.spec.number)
+        obs_radar = (max(40, obs_col[0] // 2), max(40, obs_col[1] // 2), max(40, obs_col[2] // 2), 195)
         for obstacles, fields in self.chunks.values():
             for rect in obstacles:
                 p = point(rect.center)
@@ -474,7 +526,7 @@ class StreamingWorld:
                     continue
                 w = max(2, round(rect.width * scale))
                 h = max(2, round(rect.height * scale))
-                pygame.draw.rect(layer, (68, 92, 114, 165), (round(p.x - w / 2), round(p.y - h / 2), w, h))
+                pygame.draw.rect(layer, obs_radar, (round(p.x - w / 2), round(p.y - h / 2), w, h))
             for field_pos, radius, _ in fields:
                 p = point(field_pos)
                 if inner.collidepoint(p):
@@ -487,13 +539,17 @@ class StreamingWorld:
             if not inner.collidepoint(p):
                 continue
             if getattr(crate, "bonus", False):
-                r = 3 if getattr(crate, "size", "") == "large" else 2
-                pygame.draw.circle(layer, (255, 214, 83), (round(p.x), round(p.y)), r)
+                if getattr(crate, "mimic", False):
+                    r = 3 if getattr(crate, "size", "") == "large" else 2
+                    pygame.draw.circle(layer, (255, 76, 88), (round(p.x), round(p.y)), r)
+                else:
+                    r = 5 if getattr(crate, "size", "") == "colossal" else (3 if getattr(crate, "size", "") == "large" else 2)
+                    pygame.draw.circle(layer, (255, 214, 83), (round(p.x), round(p.y)), r)
             else:
                 pygame.draw.rect(layer, (140, 220, 195), (round(p.x - 1), round(p.y - 1), 3, 3))
 
         if game is not None:
-            # Space relays & traps.
+            # Space relays, boost/warp gates, turrets, canisters & traps.
             if getattr(game, "space_devices", None):
                 for device in game.space_devices.nearby(player, radar_range):
                     p = point(device.pos)
@@ -501,8 +557,42 @@ class StreamingWorld:
                         continue
                     if device.kind == "relay" and not device.used:
                         pygame.draw.circle(layer, (96, 242, 160), (round(p.x), round(p.y)), 3)
+                    elif device.kind == "boost_gate":
+                        pygame.draw.circle(layer, (78, 245, 255), (round(p.x), round(p.y)), 3, 1)
+                    elif device.kind == "turret":
+                        tcol = (255, 76, 84) if device.turret_state == "destroyed" else device.color if device.turret_state == "active" else (215, 190, 108)
+                        pygame.draw.rect(layer, tcol, (round(p.x - 2), round(p.y - 2), 4, 4))
+                    elif device.kind in ("cryo_barrel", "emp_barrel"):
+                        pygame.draw.circle(layer, device.color, (round(p.x), round(p.y)), 2)
                     elif device.kind != "relay":
                         pygame.draw.circle(layer, (185, 130, 90, 150), (round(p.x), round(p.y)), 1)
+            # Rare Colossal Landmarks on radar
+            for lm in getattr(self, "landmarks", {}).values():
+                if lm is None:
+                    continue
+                lp = point(lm["pos"])
+                if inner.collidepoint(lp):
+                    lr = max(5, round(lm["radius"] * scale))
+                    pygame.draw.circle(layer, (*lm["color"], 155), (round(lp.x), round(lp.y)), lr, 1)
+                    vault = lm.get("vault")
+                    if vault is not None and vault.hp > 0:
+                        pygame.draw.circle(layer, (255, 218, 92), (round(lp.x), round(lp.y)), 3)
+                    else:
+                        pygame.draw.circle(layer, lm["color"], (round(lp.x), round(lp.y)), 2)
+            # Sector Mission markers (Anchors, Multi-Beacons, Multi-Bounties)
+            mission = getattr(game, "sector_mission", None)
+            if mission is not None and not mission.completed:
+                for anchor in mission.live_anchors():
+                    ap = clamped(anchor.pos)
+                    pygame.draw.polygon(layer, (224, 96, 255), [(ap.x, ap.y - 4), (ap.x + 4, ap.y), (ap.x, ap.y + 4), (ap.x - 4, ap.y)])
+                for b in getattr(mission, "beacons", ()):
+                    bp = clamped(b.pos)
+                    bcol = (98, 244, 164) if b.captured else ((255, 220, 92) if b.progress > 0 else (91, 231, 243))
+                    pygame.draw.circle(layer, bcol, (round(bp.x), round(bp.y)), max(5, round(b.radius * scale)), 1)
+                for vip in mission.live_bounties():
+                    vp = clamped(vip.pos)
+                    pygame.draw.circle(layer, (255, 220, 92), (round(vp.x), round(vp.y)), 4)
+                    pygame.draw.circle(layer, (255, 86, 102), (round(vp.x), round(vp.y)), 5, 1)
             # Rift cache.
             rift = getattr(game, "rift_cache", None)
             if rift is not None and rift.hp > 0:

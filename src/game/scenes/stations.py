@@ -1,150 +1,406 @@
-"""A physical, asymmetric service harbor with a sheltered charging hangar."""
+"""Mechanical multi-module Rest Station with doubled central hub, long corridors, dynamic vendors, and exterior deck."""
 import math
 import random
+from collections import OrderedDict
 import pygame
 from game.rendering.environment_art import ART, draw_satellite
-from game.rendering.effects import draw_exhaust
-from game.entities.content import StationJunk
-from game.rendering.terrain_art import float_offset, stream_offset
-from collections import OrderedDict
+from game.rendering.effects import draw_exhaust, draw_neon_halo
+from game.entities.content import StationJunk, label
+from game.rendering.terrain_art import stream_offset
 
 V = pygame.Vector2
 
 
 class RestWorld:
-    SCALE = 2
-    VENDORS = (V(-880, -250), V(780, -490), V(750, 590), V(-780, 540))
-    GATE = V(0, 1060)
+    # Legacy fallback constant kept for external references; live instances use self.vendors.
+    VENDORS = (
+        V(-2060, -255),
+        V(2060, -255),
+        V(2060, 255),
+        V(-560, 440),
+    )
+    GATE = V(0, 1920)
     ENTRANCE = V(0, 285)
-    ENTRY = V(0, 400)
+    ENTRY = V(0, 410)
     DOCK = V(0, 0)
     STATION_SIZE = 720
-    MACHINES = ((-530, -390, 80, "relay"), (-345, -380, 105, "wreck"),
-                (215, -420, 70, "relay"), (505, -410, 88, "barrel"),
-                (-565, 115, 92, "relay"), (-475, 320, 115, "wreck"),
-                (-355, 155, 67, "barrel"), (515, 80, 95, "relay"),
-                (440, 455, 100, "wreck"), (210, 455, 65, "relay"),
-                (-110, -435, 80, "barrel"), (-560, -40, 58, "barrel"),
-                (565, -75, 75, "wreck"), (-540, 470, 67, "relay"))
+
+    # Modular starbase rooms — Central Reactor Hub doubled in area (1760 x 1560)!
+    ROOMS = (
+        pygame.Rect(-880, -780, 1760, 1560),   # 0: Central Reactor Hub (2x expanded!)
+        pygame.Rect(-2680, -640, 1140, 1280),  # 1: West Engineering Bay
+        pygame.Rect(1540, -640, 1140, 1280),   # 2: East Salvage Exchange
+        pygame.Rect(-2740, -1920, 1200, 560),  # 3: NW Research Lab
+        pygame.Rect(-560, -1960, 1120, 560),   # 4: N Command Bridge
+        pygame.Rect(1540, -1920, 1200, 560),   # 5: NE Cyber Medbay
+        pygame.Rect(-2660, 1180, 1080, 500),   # 6: SW Crew Quarters
+        pygame.Rect(1580, 1180, 1080, 500),    # 7: SE Cargo Vault
+    )
+
+    # Long mechanical transit corridors & skybridges linking every module.
+    CORRIDORS = (
+        pygame.Rect(-1560, -120, 700, 240),    # West Main Transit Tube
+        pygame.Rect(860, -120, 700, 240),      # East Main Transit Tube
+        pygame.Rect(-130, -1420, 260, 660),    # North Spine Transit Tube
+        pygame.Rect(-2240, -1380, 240, 760),   # NW Lab Access Tunnel
+        pygame.Rect(2000, -1380, 240, 760),    # NE Medbay Access Tunnel
+        pygame.Rect(-1560, -1750, 1020, 220),  # Upper West Skybridge
+        pygame.Rect(540, -1750, 1020, 220),    # Upper East Skybridge
+        pygame.Rect(-2240, 620, 240, 580),     # SW Crew Access Tunnel
+        pygame.Rect(2000, 620, 240, 580),      # SE Cargo Access Tunnel
+        pygame.Rect(-175, 760, 350, 340),      # South Hangar Airlock Tunnel
+    )
+
+    # Open-space Exterior Flight Deck beyond the south airlock.
+    EXTERIOR_ZONE = pygame.Rect(-1020, 1080, 2040, 1020)
+
+    ZONES = (
+        (V(0, -685), "CENTRAL REACTOR HUB", "SERVICE HANGAR & MAIN CONCOURSE", (95, 231, 245)),
+        (V(-2110, -565), "WEST ENGINEERING BAY", "WEST LANDING DECK", (255, 198, 102)),
+        (V(2110, -565), "EAST SALVAGE EXCHANGE", "EAST LANDING DECK", (185, 145, 255)),
+        (V(-2140, -1660), "RESEARCH LAB", "RESERVED: FUTURE TECH R&D", (110, 215, 255)),
+        (V(0, -1700), "COMMAND BRIDGE", "RESERVED: MISSION & BOUNTY BOARD", (255, 215, 108)),
+        (V(2140, -1660), "CYBER MEDBAY", "RESERVED: PILOT AUGMENTATION BAY", (105, 242, 175)),
+        (V(-2120, 1420), "CREW QUARTERS", "RESERVED: FUTURE UPDATE", (255, 155, 185)),
+        (V(2120, 1420), "CARGO VAULT", "RESERVED: STORAGE MODULE", (255, 198, 115)),
+        (V(0, 1240), "EXTERIOR FLIGHT DECK", "OPEN-SPACE LAUNCH APRON", (105, 235, 255)),
+    )
+
+    TURBINES = (
+        (V(-740, -640), 38, (72, 196, 228)), (V(740, -640), 38, (72, 196, 228)),
+        (V(-740, 640), 38, (72, 196, 228)), (V(740, 640), 38, (72, 196, 228)),
+        (V(-1210, 0), 30, (255, 185, 86)), (V(1210, 0), 30, (175, 128, 255)),
+        (V(0, -1090), 32, (95, 225, 245)),
+        (V(-2140, -1480), 30, (95, 215, 255)), (V(0, -1520), 32, (255, 210, 96)),
+        (V(2140, -1480), 30, (95, 242, 175)),
+    )
+
+    PART_VENDOR_TITLES = ("ENGINEER", "SALVAGE BROKER", "CORE DEALER", "PARTS TRADER")
 
     def __init__(self, spec, seed):
         self.spec, self.seed = spec, seed
         self.time = 0.0
         self.origin = V()
-        self.bounds = pygame.Rect(-1300, -1020, 2600, 2160)
+        self.bounds = pygame.Rect(-3060, -2120, 6120, 4340)
         self.prop_changes, self.chunks, self.prop_chunks = {}, {}, {}
         rng = random.Random(seed + spec.index * 31)
-        self.stars = [(rng.uniform(0, 3000), rng.uniform(0, 2000), rng.choice((1, 1, 1, 2)),
-                       rng.randint(45, 130)) for _ in range(170)]
+        self.stars = [(rng.uniform(0, 6200), rng.uniform(0, 4400), rng.choice((1, 1, 1, 2)),
+                       rng.randint(52, 152)) for _ in range(360)]
         self.station_rect = pygame.Rect(-360, -360, 720, 720)
         self.station_mask = pygame.mask.from_surface(ART.get("station", self.STATION_SIZE), threshold=96)
-        # The marked approach is clear up to the hangar door; the roof stays solid.
         self.station_mask.erase(pygame.Mask((126, 150), fill=True), (297, 595))
         self.circle_masks = {}
-        self.deck = self.make_deck(rng)
+
+        # Build solid hull collision mask at 1/2 world scale.
+        self.wall_scale = 2
+        self.wall_mask = self._build_wall_mask()
+        self.deck = self.make_deck()
         self.deck_tiles = OrderedDict()
-        self.machines = [(V(x, y) * self.SCALE, size, kind) for x, y, size, kind in self.MACHINES]
-        # More machinery, not larger machinery. Keep the approach and shops clear.
-        kinds = ("engine", "battery", "cargo", "antenna", "crane")
-        for index in range(28):
-            angle = index * 137.508
-            radius = 450 + (index % 4) * 145
-            point = V(radius, 0).rotate(angle) + V(-45, 30)
-            if (not self.bounds.inflate(-180, -180).collidepoint(point)
-                    or abs(point.x) < 150 and point.y > 205
-                    or any((point - pos).length() < 165 for pos in (*self.VENDORS, self.GATE))
-                    or any((point - pos).length() < 105 for pos, _, _ in self.machines)):
-                continue
-            self.machines.append((point, 62 + index % 5 * 10, kinds[index % len(kinds)]))
-        self.satellite_homes = [(V(x, y) * self.SCALE, angle, .9) for x, y, angle in
-                                ((-610, -300, 25), (570, -475, 70), (-600, 490, 115),
-                                 (570, 355, 15), (135, -455, 170), (100, 500, 35))]
-        self.satellite_homes += [(point + V(65, -70), index * 21, .65)
-                                 for index, (point, _, _) in enumerate(self.machines) if index % 3 == 0]
+
+        # Maintenance satellites orbit outside the exterior launch deck.
+        self.satellite_homes = [
+            (V(-840, 1440), 25, .82), (V(840, 1440), 115, .82),
+            (V(-820, 1840), 65, .72), (V(820, 1840), 155, .72),
+        ]
         self.satellites = []
-        self.equipment = [(point, size * .33) for point, size, _ in self.machines]
-        self.equipment += [(p, 52) for p in self.VENDORS]
-        self.equipment += [(self.GATE + V(sign * 79, 0), 25) for sign in (-1, 1)]
+        self.equipment = [(self.GATE + V(sign * 88, 0), 26) for sign in (-1, 1)]
+        self.machines = []
         self.junk = []
-        # These are the original glowing machinery props, now destructible.
-        for point,size,kind in self.machines:
-            junk=StationJunk(len(self.junk),point)
-            junk.art,junk.size,junk.radius=kind,size,max(16,size*.28)
-            self.junk.append(junk)
-        self.machines=[]
-        self.equipment=[(p,52 if i<3 else 109) for i,p in enumerate(self.VENDORS)]
-        self.equipment += [(self.GATE+V(sign*79,0),25) for sign in (-1,1)]
-        for attempt in range(2400):
-            point = V(rng.uniform(self.bounds.left+80,self.bounds.right-80),rng.uniform(self.bounds.top+80,self.bounds.bottom-80))
-            if (self.blocked(point,18) or (point-self.ENTRY).length_squared()<110**2
-                    or (point-self.GATE).length_squared()<150**2
-                    or abs(point.x)<110 and point.y>285
-                    or any((point-junk.pos).length_squared()<(42+junk.radius)**2 for junk in self.junk)):
+
+        # --- Dynamic Vendor Spawning ---
+        # 1. Expedition Merchant Freighter (Items/Serums) always docks in the expanded Central Hub.
+        self.vendors = []
+        merchant_pos = self._pick_vendor_spot(
+            rng, pygame.Rect(-720, -600, 1440, 1200), ship_radius=120, min_sep=280, avoid_center=515
+        )
+        if merchant_pos is None:
+            merchant_pos = V(-560, 440)
+        self.vendors.append({
+            "pos": merchant_pos,
+            "kind": "merchant",
+            "vendor_id": 4,
+            "style": 3,
+            "name": "EXPEDITION MERCHANT",
+            "radius": 109,
+            "interact_r": 175,
+        })
+        self.equipment.append((merchant_pos, 109))
+
+        # 2. 0 to 4 Ship-Parts Vendors parked at random non-overlapping spots across the 3 main bays!
+        docking_bays = (
+            pygame.Rect(-2520, -500, 820, 1000),   # West Landing Deck
+            pygame.Rect(-730, -610, 1460, 1220),   # Central Reactor Hub
+            pygame.Rect(1700, -500, 820, 1000),    # East Landing Deck
+        )
+        part_vendor_count = rng.randint(0, 4)
+        for idx in range(part_vendor_count):
+            pos = None
+            for _ in range(180):
+                bay = rng.choice(docking_bays)
+                pos = self._pick_vendor_spot(rng, bay, ship_radius=76, min_sep=270, avoid_center=495)
+                if pos is not None:
+                    break
+            if pos is None:
                 continue
-            self.junk.append(StationJunk(len(self.junk),point))
-            if len(self.junk)>=150:
-                break
+            self.vendors.append({
+                "pos": pos,
+                "kind": "parts",
+                "vendor_id": idx,
+                "style": idx % 3,
+                "name": self.PART_VENDOR_TITLES[idx % len(self.PART_VENDOR_TITLES)],
+                "radius": 52,
+                "interact_r": 128,
+            })
+            self.equipment.append((pos, 52))
+
+        # Sparse, neatly arranged architectural furniture (never overlapping any dynamic vendor!).
+        furniture_plan = [
+            # Central Hub perimeter corners
+            ((-810, -710), "conduit"), ((810, -710), "conduit"),
+            ((-810, 710), "planter"), ((810, 710), "planter"),
+            ((-810, -240), "rack"), ((810, -240), "rack"),
+            ((-810, 240), "console"), ((810, 240), "console"),
+            # Long Transit Corridors
+            ((-1360, -82), "conduit"), ((-1060, 82), "conduit"),
+            ((1060, -82), "conduit"), ((1360, 82), "conduit"),
+            ((-90, -1180), "rack"), ((90, -960), "rack"),
+            ((-1080, -1710), "conduit"), ((1080, -1710), "conduit"),
+            # West & East Bays perimeter walls
+            ((-2605, -565), "bench"), ((-2495, -565), "console"),
+            ((-1620, -565), "crate_stack"), ((-2605, 565), "bench"),
+            ((-1620, 565), "crate_stack"),
+            ((1620, -565), "bench"), ((1730, -565), "console"),
+            ((2605, -565), "crate_stack"), ((1620, 565), "rack"),
+            ((2605, 565), "bench"),
+            # NW Research Lab
+            ((-2660, -1845), "console"), ((-2520, -1845), "bench"),
+            ((-1760, -1845), "rack"), ((-1630, -1845), "rack"),
+            ((-2660, -1480), "bench"), ((-1630, -1480), "console"),
+            # N Command Bridge
+            ((-450, -1885), "console"), ((-220, -1885), "console"),
+            ((220, -1885), "console"), ((450, -1885), "console"),
+            ((-460, -1520), "rack"), ((460, -1520), "rack"),
+            # NE Cyber Medbay
+            ((1630, -1845), "bench"), ((1770, -1845), "console"),
+            ((2520, -1845), "rack"), ((2660, -1845), "planter"),
+            ((1630, -1480), "planter"), ((2660, -1480), "bench"),
+            # SW Crew Quarters
+            ((-2580, 1255), "sofa"), ((-2450, 1255), "sofa"),
+            ((-1670, 1255), "planter"), ((-2580, 1600), "planter"),
+            ((-1670, 1600), "sofa"),
+            # SE Cargo Vault
+            ((1670, 1255), "crate_stack"), ((1800, 1255), "crate_stack"),
+            ((2580, 1255), "rack"), ((1670, 1600), "crate_stack"),
+            ((2580, 1600), "bench"),
+            # Exterior Launch Runway Beacons
+            ((-350, 1260), "beacon"), ((350, 1260), "beacon"),
+            ((-350, 1500), "beacon"), ((350, 1500), "beacon"),
+            ((-350, 1740), "beacon"), ((350, 1740), "beacon"),
+        ]
+
+        for idx, (pos, art) in enumerate(furniture_plan):
+            item = StationJunk(idx, pos, art=art)
+            if not self.blocked(item.pos, item.radius + 14):
+                self.junk.append(item)
         self.update(0)
 
-    def make_deck(self, rng):
-        deck = pygame.Surface((1300, 1080), pygame.SRCALPHA)
-        origin = V(650, 510)
-        footprint = [V(point) + origin for point in ((-430, -480), (320, -480), (320, -340),
-                     (610, -340), (610, 340), (485, 340), (485, 525), (100, 525),
-                     (100, 445), (-180, 445), (-180, 530), (-615, 530), (-615, -130), (-430, -130))]
-        pygame.draw.polygon(deck, (9, 20, 32, 245), footprint)
-        pygame.draw.polygon(deck, (50, 68, 85), footprint, 4)
-        for x in range(25, deck.get_width(), 80):
-            pygame.draw.line(deck, (16, 30, 43), (x, 36), (x, deck.get_height() - 36), 1)
-        for y in range(31, deck.get_height(), 95):
-            pygame.draw.line(deck, (14, 27, 40), (38, y), (deck.get_width() - 38, y), 1)
-        panels = ((-615, -475, 290, 235), (-280, -470, 205, 145), (235, -475, 365, 240),
-                  (-610, 35, 265, 330), (350, -40, 260, 430), (-515, 390, 350, 130),
-                  (175, 410, 380, 125), (-250, -275, 515, 550))
-        for index, (x, y, w, h) in enumerate(panels):
-            rect = pygame.Rect(round(x + origin.x), round(y + origin.y), w, h)
-            pygame.draw.rect(deck, (18 + index % 3 * 3, 29, 43, 245), rect, border_radius=12)
-            pygame.draw.rect(deck, (48, 63, 78, 255), rect, 3, border_radius=12)
-            for lx in range(rect.x + 13, rect.right - 10, 54):
-                pygame.draw.line(deck, (35, 47, 61), (lx, rect.y + 8), (lx, rect.bottom - 8), 1)
-            for row in range(4):
-                p = V(rect.x + rng.randint(16, max(17, w - 25)), rect.y + rng.randint(16, max(17, h - 25)))
-                pygame.draw.rect(deck, (10, 18, 29), (p.x, p.y, 18, 8), border_radius=2)
-                pygame.draw.line(deck, (71, 91, 104), p, p + V(15, 0), 1)
-        for points in (((-600, -200), (-530, -200), (-530, 15), (-370, 15)),
-                       ((185, -440), (185, -330), (535, -330), (535, -230)),
-                       ((350, 380), (250, 380), (250, 505), (90, 505)),
-                       ((-590, 400), (-370, 400), (-370, 240))):
-            path = [V(p) + origin for p in points]
-            pygame.draw.lines(deck, (8, 17, 26), False, path, 14)
-            pygame.draw.lines(deck, (74, 89, 97), False, path, 6)
-            pygame.draw.lines(deck, (109, 123, 128), False, path, 1)
-        for x, y in ((-570, -270), (-340, -420), (360, -420), (545, -135), (490, 185),
-                     (-520, 235), (-220, 485), (285, 475), (-385, 5), (120, -450)):
-            point = V(x, y) + origin
-            vent = pygame.Rect(round(point.x), round(point.y), 52, 22)
-            pygame.draw.rect(deck, (5, 12, 21), vent, border_radius=3)
-            pygame.draw.rect(deck, (56, 76, 90), vent, 1, border_radius=3)
-            for offset in range(5, 48, 7):
-                pygame.draw.line(deck, (43, 58, 70), (vent.x + offset, vent.y + 4), (vent.x + offset, vent.bottom - 4), 2)
-        # Inset repair bays, conduits and service racks belong to the background,
-        # not the solid neon props; no new invisible colliders.
-        for index in range(36):
-            x, y = rng.randrange(45, 1215), rng.randrange(40, 990)
-            world = V(x - 650, y - 510)
-            if abs(world.x) < 100 and world.y > 90:
+    def _pick_vendor_spot(self, rng, bay, ship_radius, min_sep, avoid_center):
+        for _ in range(90):
+            x = rng.uniform(bay.left, bay.right)
+            y = rng.uniform(bay.top, bay.bottom)
+            p = V(x, y)
+            # Keep clear of central Service Hangar, player spawn, and corridor mouths.
+            if p.length_squared() < avoid_center ** 2:
                 continue
-            w, h = rng.choice(((42, 23), (65, 38), (28, 52)))
-            bay = pygame.Rect(x, y, w, h)
-            pygame.draw.rect(deck, (11, 23, 34), bay)
-            pygame.draw.rect(deck, (55, 70, 81), bay, 2)
-            for line in range(7, h - 3, 7):
-                pygame.draw.line(deck, (37, 52, 63), (x + 4, y + line), (x + w - 5, y + line), 2)
-            pygame.draw.rect(deck, (104, 100, 66), (x + 4, y + 3, 10, 3))
+            if (p - self.ENTRY).length_squared() < 230 ** 2:
+                continue
+            # Keep cardinal corridor exits inside Central Hub unobstructed.
+            if abs(p.x) < 220 and (p.y < -520 or p.y > 520):
+                continue
+            if abs(p.y) < 185 and (abs(p.x) > 580 and abs(p.x) < 1760):
+                continue
+            if self.blocked(p, ship_radius):
+                continue
+            if any((p - v["pos"]).length_squared() < (min_sep + v["radius"] * 0.5) ** 2 for v in self.vendors):
+                continue
+            return p
+        return None
+
+    def _to_half(self, rect):
+        return pygame.Rect(
+            round((rect.x - self.bounds.left) / self.wall_scale),
+            round((rect.y - self.bounds.top) / self.wall_scale),
+            round(rect.width / self.wall_scale),
+            round(rect.height / self.wall_scale),
+        )
+
+    def _pt_half(self, x, y):
+        return (round((x - self.bounds.left) / self.wall_scale),
+                round((y - self.bounds.top) / self.wall_scale))
+
+    def _build_wall_mask(self):
+        w = self.bounds.width // self.wall_scale
+        h = self.bounds.height // self.wall_scale
+        surf = pygame.Surface((w, h), pygame.SRCALPHA)
+        surf.fill((255, 255, 255, 255))
+        for rect in (*self.ROOMS, *self.CORRIDORS, self.EXTERIOR_ZONE):
+            pygame.draw.rect(surf, (0, 0, 0, 0), self._to_half(rect))
+        return pygame.mask.from_surface(surf, threshold=128)
+
+    def make_deck(self):
+        """Render richly detailed industrial starbase deck, external trusses, pipes, airlocks & launch apron."""
+        w = self.bounds.width // self.wall_scale
+        h = self.bounds.height // self.wall_scale
+        deck = pygame.Surface((w, h), pygame.SRCALPHA)
+
+        # 1. External steel girder trusses bridging the vacuum gaps between modules
+        truss_spans = (
+            ((-1540, -520), (-880, -520)), ((-1540, 520), (-880, 520)),
+            ((880, -520), (1540, -520)), ((880, 520), (1540, 520)),
+            ((-1540, -1420), (-560, -1420)), ((560, -1420), (1540, -1420)),
+            ((-1580, 1420), (-520, 1420)), ((520, 1420), (1580, 1420)),
+            ((-520, -1400), (-520, -780)), ((520, -1400), (520, -780)),
+        )
+        for (x1, y1), (x2, y2) in truss_spans:
+            p1, p2 = V(self._pt_half(x1, y1)), V(self._pt_half(x2, y2))
+            delta = p2 - p1
+            length = delta.length()
+            if length < 4:
+                continue
+            d = delta / length
+            s = d.rotate(90) * 10
+            pygame.draw.line(deck, (28, 46, 66, 200), p1 + s, p2 + s, 2)
+            pygame.draw.line(deck, (28, 46, 66, 200), p1 - s, p2 - s, 2)
+            steps = max(2, int(length // 22))
+            for i in range(steps):
+                a = p1 + d * (i * length / steps)
+                b = p1 + d * ((i + 1) * length / steps)
+                pygame.draw.line(deck, (38, 62, 86, 175), a + s * (1 if i % 2 == 0 else -1), b + s * (-1 if i % 2 == 0 else 1), 1)
+                pygame.draw.line(deck, (32, 52, 74, 175), a + s, a - s, 1)
+
+        # External solar radiator wings
+        solar_wings = (
+            pygame.Rect(-2920, -1800, 140, 340), pygame.Rect(2780, -1800, 140, 340),
+            pygame.Rect(-2880, -340, 160, 280), pygame.Rect(2720, -340, 160, 280),
+            pygame.Rect(-880, 1140, 240, 110), pygame.Rect(640, 1140, 240, 110),
+        )
+        for sw in solar_wings:
+            sr = self._to_half(sw)
+            pygame.draw.rect(deck, (14, 32, 56, 230), sr, border_radius=3)
+            pygame.draw.rect(deck, (66, 138, 178, 220), sr, 2, border_radius=3)
+            for gx in range(sr.left + 10, sr.right - 6, 14):
+                pygame.draw.line(deck, (34, 78, 112), (gx, sr.top + 3), (gx, sr.bottom - 3), 1)
+            for gy in range(sr.top + 10, sr.bottom - 6, 14):
+                pygame.draw.line(deck, (34, 78, 112), (sr.left + 3, gy), (sr.right - 3, gy), 1)
+
+        # 2. Heavy armored outer hull shells around every module & corridor
+        for rect in (*self.ROOMS, *self.CORRIDORS):
+            hull = self._to_half(rect.inflate(44, 44))
+            pygame.draw.rect(deck, (24, 39, 58, 255), hull, border_radius=12)
+            pygame.draw.rect(deck, (72, 116, 146, 255), hull, 3, border_radius=12)
+            inner_arm = self._to_half(rect.inflate(18, 18))
+            pygame.draw.rect(deck, (16, 28, 44, 255), inner_arm, border_radius=8)
+            pygame.draw.rect(deck, (50, 82, 108, 255), inner_arm, 1, border_radius=8)
+
+        # 3. Interior room floors
+        room_styles = (
+            ((12, 24, 39), (56, 116, 142)),
+            ((16, 24, 36), (112, 92, 56)),
+            ((16, 22, 40), (92, 74, 130)),
+            ((10, 24, 42), (56, 112, 148)),
+            ((18, 25, 38), (124, 106, 60)),
+            ((10, 28, 36), (54, 128, 98)),
+            ((20, 21, 36), (118, 76, 98)),
+            ((18, 24, 34), (118, 92, 58)),
+        )
+        for rect, (fill, trim) in zip(self.ROOMS, room_styles):
+            rr = self._to_half(rect)
+            pygame.draw.rect(deck, (*fill, 250), rr, border_radius=6)
+            pygame.draw.rect(deck, trim, rr, 2, border_radius=6)
+            for lx in range(rr.left + 32, rr.right - 16, 64):
+                pygame.draw.line(deck, (22, 38, 56), (lx, rr.top + 6), (lx, rr.bottom - 6), 1)
+            for ly in range(rr.top + 32, rr.bottom - 16, 64):
+                pygame.draw.line(deck, (22, 38, 56), (rr.left + 6, ly), (rr.right - 6, ly), 1)
+            for bx in range(rr.left + 28, rr.right - 50, 120):
+                for by in (rr.top + 14, rr.bottom - 30):
+                    grate = pygame.Rect(bx, by, 44, 16)
+                    pygame.draw.rect(deck, (7, 15, 25), grate, border_radius=2)
+                    pygame.draw.rect(deck, (44, 68, 88), grate, 1, border_radius=2)
+                    for sx in range(grate.left + 5, grate.right - 4, 6):
+                        pygame.draw.line(deck, (30, 50, 68), (sx, grate.top + 3), (sx, grate.bottom - 3), 1)
+
+        # Grand circular landing markings in the doubled Central Reactor Hub
+        hub_c = self._pt_half(0, 0)
+        pygame.draw.circle(deck, (26, 54, 76), hub_c, 255, 2)
+        pygame.draw.circle(deck, (20, 42, 62), hub_c, 330, 1)
+
+        # 4. Long Mechanical Transit Corridors
+        for corr in self.CORRIDORS:
+            cr = self._to_half(corr)
+            pygame.draw.rect(deck, (11, 22, 36, 252), cr)
+            horiz = corr.width > corr.height
+            if horiz:
+                for off, col in ((-cr.height // 2 + 8, (88, 128, 152)), (cr.height // 2 - 8, (88, 128, 152)),
+                                 (-cr.height // 2 + 16, (182, 134, 62)), (cr.height // 2 - 16, (66, 168, 198))):
+                    y = cr.centery + off
+                    pygame.draw.line(deck, col, (cr.left + 4, y), (cr.right - 4, y), 2)
+                pygame.draw.rect(deck, (8, 16, 28), (cr.left, cr.centery - 18, cr.width, 36))
+                pygame.draw.line(deck, (54, 124, 150), (cr.left, cr.centery), (cr.right, cr.centery), 2)
+                for rx in range(cr.left + 20, cr.right - 12, 44):
+                    pygame.draw.line(deck, (42, 68, 90), (rx, cr.top + 3), (rx, cr.bottom - 3), 2)
+                    pygame.draw.circle(deck, (105, 198, 225), (rx, cr.top + 8), 2)
+                    pygame.draw.circle(deck, (105, 198, 225), (rx, cr.bottom - 8), 2)
+                for ex in (cr.left + 8, cr.right - 14):
+                    for sy in range(cr.top + 10, cr.bottom - 14, 14):
+                        pygame.draw.line(deck, (186, 152, 58), (ex, sy), (ex + 6, sy + 8), 2)
+            else:
+                for off, col in ((-cr.width // 2 + 8, (88, 128, 152)), (cr.width // 2 - 8, (88, 128, 152)),
+                                 (-cr.width // 2 + 16, (182, 134, 62)), (cr.width // 2 - 16, (66, 168, 198))):
+                    x = cr.centerx + off
+                    pygame.draw.line(deck, col, (x, cr.top + 4), (x, cr.bottom - 4), 2)
+                pygame.draw.rect(deck, (8, 16, 28), (cr.centerx - 18, cr.top, 36, cr.height))
+                pygame.draw.line(deck, (54, 124, 150), (cr.centerx, cr.top), (cr.centerx, cr.bottom), 2)
+                for ry in range(cr.top + 20, cr.bottom - 12, 44):
+                    pygame.draw.line(deck, (42, 68, 90), (cr.left + 3, ry), (cr.right - 3, ry), 2)
+                    pygame.draw.circle(deck, (105, 198, 225), (cr.left + 8, ry), 2)
+                    pygame.draw.circle(deck, (105, 198, 225), (cr.right - 8, ry), 2)
+                for ey in (cr.top + 8, cr.bottom - 14):
+                    for sx in range(cr.left + 10, cr.right - 14, 14):
+                        pygame.draw.line(deck, (186, 152, 58), (sx, ey), (sx + 8, ey + 6), 2)
+
+        # 5. Exterior Flight Deck / Open-Space Launch Apron (y >= 1080)
+        apron_pts = [
+            self._pt_half(-500, 1080), self._pt_half(500, 1080),
+            self._pt_half(580, 1260), self._pt_half(500, 2010),
+            self._pt_half(-500, 2010), self._pt_half(-580, 1260),
+        ]
+        pygame.draw.polygon(deck, (11, 22, 37, 240), apron_pts)
+        pygame.draw.polygon(deck, (72, 132, 160), apron_pts, 3)
+
+        runway = self._to_half(pygame.Rect(-225, 1110, 450, 860))
+        pygame.draw.rect(deck, (7, 16, 28, 244), runway, border_radius=8)
+        pygame.draw.rect(deck, (58, 128, 158), runway, 2, border_radius=8)
+        for ry in range(1170, 1850, 78):
+            pygame.draw.lines(deck, (74, 206, 228), False,
+                              [self._pt_half(-56, ry), self._pt_half(0, ry + 28), self._pt_half(56, ry)], 2)
         for sign in (-1, 1):
-            for row in range(7):
-                point = V(sign * 66, 345 + row * 19) + origin
-                pygame.draw.line(deck, (96, 99, 70), point, point + V(sign * 10, -9), 3)
+            pad = self._pt_half(sign * 370, 1380)
+            pygame.draw.circle(deck, (16, 34, 54), pad, 36)
+            pygame.draw.circle(deck, (80, 144, 174), pad, 36, 2)
+            pygame.draw.circle(deck, (218, 178, 84), pad, 17, 1)
+            x_rail = self._pt_half(sign * 278, 0)[0]
+            y_top = self._pt_half(0, 1130)[1]
+            y_bot = self._pt_half(0, 1930)[1]
+            pygame.draw.line(deck, (92, 114, 132), (x_rail, y_top), (x_rail, y_bot), 3)
+            for ty in range(y_top, y_bot, 18):
+                pygame.draw.line(deck, (56, 74, 92), (x_rail - 5, ty), (x_rail + 5, ty), 1)
+
+        for sx in range(-160, 165, 24):
+            pygame.draw.line(deck, (205, 165, 58), self._pt_half(sx, 1068), self._pt_half(sx + 10, 1092), 2)
+
+        outline = self.wall_mask.outline(every=6)
+        if len(outline) >= 3:
+            pygame.draw.lines(deck, (92, 164, 198), True, outline, 2)
         return deck
 
     def ensure(self, *_):
@@ -152,13 +408,12 @@ class RestWorld:
 
     def update(self, elapsed, *_args, **_kwargs):
         self.time = elapsed
-        drift = stream_offset(elapsed) * .65
+        drift = stream_offset(elapsed) * .3
         self.satellites = []
         for index, (home, angle, scale) in enumerate(self.satellite_homes):
-            point = home + drift + float_offset(self.seed + index * 917, elapsed, 100)
-            # Keep the bounded harbor navigable, even after hours of station time.
-            point.x = self.bounds.left + 80 + (point.x - self.bounds.left - 80) % (self.bounds.width - 160)
-            point.y = self.bounds.top + 80 + (point.y - self.bounds.top - 80) % (self.bounds.height - 160)
+            point = home + V(math.sin(elapsed * .28 + index) * 38, math.cos(elapsed * .22 + index) * 32) + drift * 0.05
+            point.x = max(-960, min(960, point.x))
+            point.y = max(1160, min(2040, point.y))
             self.satellites.append((point, angle + elapsed * (2.5 if index % 2 else -3.2), scale))
 
     def circle_mask(self, radius):
@@ -171,10 +426,15 @@ class RestWorld:
 
     def blocked(self, position, radius=1):
         pos = V(position)
-        if any(junk.hp>0 and (pos-junk.pos).length_squared()<(radius+junk.radius)**2 for junk in getattr(self,"junk",())):
+        if any(junk.hp > 0 and (pos - junk.pos).length_squared() < (radius + junk.radius) ** 2 for junk in getattr(self, "junk", ())):
             return True
         if (pos.x < self.bounds.left + radius or pos.x > self.bounds.right - radius
                 or pos.y < self.bounds.top + radius or pos.y > self.bounds.bottom - radius):
+            return True
+        hr, hmask = self.circle_mask(max(1, math.ceil(radius / self.wall_scale)))
+        hx = round((pos.x - self.bounds.left) / self.wall_scale) - hr
+        hy = round((pos.y - self.bounds.top) / self.wall_scale) - hr
+        if self.wall_mask.overlap(hmask, (hx, hy)) is not None:
             return True
         if any((pos - center).length_squared() < (radius + size) ** 2 for center, size in self.equipment):
             return True
@@ -202,7 +462,6 @@ class RestWorld:
 
     def move(self, position, delta, radius):
         result = V(position)
-        # Drifting satellites push a stationary hull rather than trapping it inside.
         for center, _, scale in self.satellites:
             away = result - center
             overlap = radius + 24 * scale - away.length()
@@ -233,41 +492,60 @@ class RestWorld:
     def dangerous(self, *_):
         return False
 
-    def draw_radar(self, surface, player, game=None):
-        """Small harbor chart so the larger station remains easy to navigate."""
-        frame = pygame.Rect(surface.get_width() - 192, surface.get_height() - 211, 172, 143)
+    def draw_radar(self, surface, player, game=None, ui_scale=1.0):
+        w_box = max(124, round(182 * ui_scale))
+        h_box = max(102, round(152 * ui_scale))
+        margin_r = round(20 * ui_scale)
+        margin_b = round(68 * ui_scale)
+        frame = pygame.Rect(surface.get_width() - w_box - margin_r, surface.get_height() - h_box - margin_b, w_box, h_box)
         layer = pygame.Surface(frame.size, pygame.SRCALPHA)
-        pygame.draw.rect(layer, (4, 12, 24, 135), layer.get_rect())
-        pygame.draw.rect(layer, (50, 78, 96, 180), layer.get_rect(), 1)
-        scale = min(162 / self.bounds.width, 133 / self.bounds.height)
+        pygame.draw.rect(layer, (4, 12, 24, 165), layer.get_rect())
+        pygame.draw.rect(layer, (56, 98, 122, 200), layer.get_rect(), 1)
+        scale = min((w_box - 12) / self.bounds.width, (h_box - 12) / self.bounds.height)
+
+        def to_r(rect):
+            p1 = V(frame.size) / 2 + (V(rect.topleft) - V(self.bounds.center)) * scale
+            return pygame.Rect(round(p1.x), round(p1.y), max(2, round(rect.width * scale)), max(2, round(rect.height * scale)))
+
         def point(position):
-            return V(frame.size) / 2 + (position - V(self.bounds.center)) * scale
+            return V(frame.size) / 2 + (V(position) - V(self.bounds.center)) * scale
+
+        pygame.draw.rect(layer, (18, 42, 62, 165), to_r(pygame.Rect(-560, 1080, 1120, 940)))
+        for corr in self.CORRIDORS:
+            pygame.draw.rect(layer, (34, 70, 94, 210), to_r(corr))
+        for room in self.ROOMS:
+            rr = to_r(room)
+            pygame.draw.rect(layer, (24, 52, 74, 225), rr)
+            pygame.draw.rect(layer, (76, 134, 164, 230), rr, 1)
+
         center = point(self.DOCK)
-        pygame.draw.circle(layer, (57, 69, 83), center, round(self.STATION_SIZE * scale * .42), 2)
-        for pos in self.VENDORS:
-            p = point(pos)
-            pygame.draw.rect(layer, (255, 197, 107), (p.x - 2, p.y - 2, 5, 5))
-        pygame.draw.circle(layer, (106, 242, 178), point(self.ENTRANCE), 3)
-        pygame.draw.circle(layer, (100, 210, 255), point(self.GATE), 3)
-        for pos, _, _ in self.satellites:
-            pygame.draw.circle(layer, (88, 117, 145), point(pos), 1)
+        pygame.draw.circle(layer, (82, 122, 146), (round(center.x), round(center.y)), max(4, round(self.STATION_SIZE * scale * .42)), 2)
+        for v in self.vendors:
+            p = point(v["pos"])
+            col = (96, 242, 168) if v["kind"] == "merchant" else (255, 197, 107)
+            pygame.draw.rect(layer, col, (round(p.x - 2), round(p.y - 2), 5, 5))
+        ep = point(self.ENTRANCE)
+        pygame.draw.circle(layer, (106, 242, 178), (round(ep.x), round(ep.y)), 3)
+        gp = point(self.GATE)
+        pygame.draw.circle(layer, (100, 232, 255), (round(gp.x), round(gp.y)), 4)
         if game is not None and getattr(game, "police_active", False):
             police_pt = point(game.police_pos)
             police_pt = V(max(4, min(frame.width - 4, police_pt.x)),
                           max(4, min(frame.height - 4, police_pt.y)))
             siren = (255, 65, 86) if int(game.police_age * 8) % 2 == 0 else (80, 163, 255)
             pygame.draw.circle(layer, siren, (round(police_pt.x), round(police_pt.y)), 4)
-        pygame.draw.circle(layer, (255, 255, 240), point(player), 3)
+        pp = point(player)
+        pygame.draw.circle(layer, (255, 255, 240), (round(pp.x), round(pp.y)), 3)
         surface.blit(layer, frame)
 
     def draw_merchant(self, surface, point, index):
         p = V(point)
-        if index==3:
+        if index == 3:
             from game.rendering.merchant_art import draw_freighter
-            draw_freighter(surface,p,self.time)
+            draw_freighter(surface, p, self.time)
             return
         colors = ((255, 196, 100), (181, 137, 255), (97, 215, 237))
-        color = colors[index]
+        color = colors[index % 3]
         dark = tuple(c // 5 for c in color)
         mid = tuple(min(160, c // 3 + 13) for c in color)
         hull = [p + V(x, y) for x, y in ((0, -66), (28, -35), (42, 18), (26, 55),
@@ -277,7 +555,7 @@ class RestWorld:
             wing = [p + V(sign * (x + (13 if index == 1 and sign < 0 else 0)), y)
                     for x, y in ((29, -32), (77, -8), (92, 43), (34, 29))]
             pygame.draw.polygon(surface, mid, wing)
-            inner = [p + (point - p) * .86 for point in wing]
+            inner = [p + (pt_v - p) * .86 for pt_v in wing]
             pygame.draw.polygon(surface, dark, inner)
             pygame.draw.polygon(surface, color, wing, 2)
             for row in range(3):
@@ -286,7 +564,7 @@ class RestWorld:
                 pygame.draw.rect(surface, color, cargo, 1, border_radius=3)
                 pygame.draw.line(surface, (195, 220, 235), cargo.topleft, cargo.topright, 1)
         pygame.draw.polygon(surface, mid, hull)
-        pygame.draw.polygon(surface, dark, [p + (point - p) * .80 for point in hull])
+        pygame.draw.polygon(surface, dark, [p + (pt_v - p) * .80 for pt_v in hull])
         pygame.draw.polygon(surface, color, hull, 3)
         for sign in (-1, 1):
             plate = [p + V(sign * x, y) for x, y in ((15, -8), (30, 4), (21, 37), (10, 29))]
@@ -323,44 +601,87 @@ class RestWorld:
     def draw(self, surface, elapsed, camera, stage_time=None, **_):
         elapsed = self.time
         width, height = surface.get_size()
-        surface.fill((4, 9, 19))
+        surface.fill((3, 7, 16))
         for sx, sy, radius, brightness in self.stars:
             p = ((sx - camera.x * .12) % width, (sy - camera.y * .12) % height)
             pygame.draw.circle(surface, (brightness, brightness + 17, min(255, brightness + 32)), p, radius)
-        # Render only visible 256px mechanical deck tiles; props keep native sizes.
+
+        max_tx = math.ceil(self.bounds.width / 256)
+        max_ty = math.ceil(self.bounds.height / 256)
         first = V(camera) - V(self.bounds.topleft)
-        for ty in range(max(0, math.floor(first.y / 256)), min(9, math.floor((first.y + height) / 256) + 1)):
-            for tx in range(max(0, math.floor(first.x / 256)), min(11, math.floor((first.x + width) / 256) + 1)):
+        for ty in range(max(0, math.floor(first.y / 256)), min(max_ty, math.floor((first.y + height) / 256) + 1)):
+            for tx in range(max(0, math.floor(first.x / 256)), min(max_tx, math.floor((first.x + width) / 256) + 1)):
                 key = (tx, ty)
                 if key not in self.deck_tiles:
                     tile = pygame.Surface((128, 128), pygame.SRCALPHA)
                     tile.blit(self.deck, (-tx * 128, -ty * 128))
                     self.deck_tiles[key] = pygame.transform.scale(tile, (256, 256))
-                    while len(self.deck_tiles) > 32:
+                    while len(self.deck_tiles) > 64:
                         self.deck_tiles.popitem(last=False)
                 self.deck_tiles.move_to_end(key)
                 surface.blit(self.deck_tiles[key], V(self.bounds.topleft) + V(tx * 256, ty * 256) - camera)
-        visible = surface.get_rect().inflate(250, 250)
-        for index, (point, size, kind) in enumerate(self.machines):
-            p = point - camera
+
+        visible = surface.get_rect().inflate(320, 320)
+
+        for pos, rad, col in self.TURBINES:
+            p = pos - camera
+            if not visible.collidepoint(p):
+                continue
+            cx, cy = round(p.x), round(p.y)
+            pygame.draw.circle(surface, (6, 13, 22), (cx, cy), rad)
+            pygame.draw.circle(surface, (48, 76, 98), (cx, cy), rad, 2)
+            for blade in range(6):
+                ang = elapsed * 1.8 + blade * math.tau / 6
+                b_end = p + V(math.cos(ang), math.sin(ang)) * (rad - 4)
+                pygame.draw.line(surface, (36, 62, 82), (cx, cy), (round(b_end.x), round(b_end.y)), 4)
+            pygame.draw.circle(surface, col, (cx, cy), 6)
+            pygame.draw.circle(surface, (220, 248, 255), (cx, cy), 2)
+
+        pulse_t = (elapsed * 0.45) % 1.0
+        for a, b, col in (
+            (V(-1540, 0), V(-880, 0), (255, 198, 92)),
+            (V(880, 0), V(1540, 0), (182, 138, 255)),
+            (V(0, -780), V(0, -1400), (92, 232, 248)),
+        ):
+            pp = a.lerp(b, pulse_t) - camera
+            if visible.collidepoint(pp):
+                draw_neon_halo(surface, pp, col, 22, 115)
+                pygame.draw.circle(surface, (240, 252, 255), (round(pp.x), round(pp.y)), 3)
+
+        for pos, title, subtitle, color in self.ZONES:
+            p = pos - camera
             if visible.collidepoint(p):
-                ART.draw(surface, kind, p, size, angle=index * 47)
+                label(surface, title, p, color, 16)
+                label(surface, subtitle, p + V(0, 19), (132, 162, 190), 11)
+
         for point, angle, scale in self.satellites:
             if visible.collidepoint(point - camera):
                 draw_satellite(surface, point - camera, angle, scale)
+
         ART.draw(surface, "station", -camera, self.STATION_SIZE)
         approach = self.ENTRANCE - camera
         for row in range(4):
             p = approach + V(0, 22 + row * 18)
             pygame.draw.lines(surface, (79, 170, 157), False, [p + V(-12, 5), p, p + V(12, 5)], 2)
-        for index, point in enumerate(self.VENDORS):
-            self.draw_merchant(surface, point - camera, index)
+
+        for vendor in self.vendors:
+            if visible.collidepoint(vendor["pos"] - camera):
+                self.draw_merchant(surface, vendor["pos"] - camera, vendor["style"])
+
         gate = self.GATE - camera
-        for sign in (-1, 1):
-            ART.draw(surface, "relay", gate + V(sign * 79, 0), 62, angle=sign * 90)
-        pygame.draw.ellipse(surface, (22, 67, 83), (gate.x - 68, gate.y - 34, 136, 68), 7)
-        pygame.draw.ellipse(surface, (89, 227, 244), (gate.x - 65, gate.y - 31, 130, 62), 2)
-        pygame.draw.ellipse(surface, (208, 248, 255), (gate.x - 61, gate.y - 27, 122, 54), 1)
+        if visible.collidepoint(gate):
+            draw_neon_halo(surface, gate, (85, 225, 255), 115, 135)
+            for sign in (-1, 1):
+                ART.draw(surface, "relay", gate + V(sign * 88, 0), 68, angle=sign * 90)
+            pulse = 1.0 + 0.05 * math.sin(elapsed * 4.5)
+            pygame.draw.ellipse(surface, (16, 56, 78), (gate.x - 78 * pulse, gate.y - 38 * pulse, 156 * pulse, 76 * pulse))
+            pygame.draw.ellipse(surface, (89, 227, 244), (gate.x - 76 * pulse, gate.y - 36 * pulse, 152 * pulse, 72 * pulse), 3)
+            pygame.draw.ellipse(surface, (208, 248, 255), (gate.x - 64 * pulse, gate.y - 28 * pulse, 128 * pulse, 56 * pulse), 2)
+            for idx in range(6):
+                ang = elapsed * 2.2 + idx * math.tau / 6
+                orbit_p = gate + V(math.cos(ang) * 60, math.sin(ang) * 24)
+                pygame.draw.circle(surface, (185, 248, 255), (round(orbit_p.x), round(orbit_p.y)), 3)
+
         for junk in self.junk:
-            if junk.hp > 0 and visible.collidepoint(junk.pos-camera):
-                junk.draw(surface,camera)
+            if junk.hp > 0 and visible.collidepoint(junk.pos - camera):
+                junk.draw(surface, camera)

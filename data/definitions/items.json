@@ -11,7 +11,7 @@
         158
       ],
       "amount": 30,
-      "price": 6,
+      "price": 60,
       "tier": 1,
       "text": "Restore 30 HEAL over 10s."
     },
@@ -25,7 +25,7 @@
         158
       ],
       "amount": 60,
-      "price": 12,
+      "price": 120,
       "tier": 2,
       "text": "Restore 60 HEAL over 25s."
     },
@@ -39,7 +39,7 @@
         158
       ],
       "amount": 100,
-      "price": 24,
+      "price": 240,
       "tier": 3,
       "text": "Restore 100 HEAL over 50s."
     },
@@ -53,7 +53,7 @@
         255
       ],
       "amount": 30,
-      "price": 6,
+      "price": 60,
       "tier": 1,
       "text": "Restore 30 ENERGY over 10s."
     },
@@ -67,7 +67,7 @@
         255
       ],
       "amount": 60,
-      "price": 12,
+      "price": 120,
       "tier": 2,
       "text": "Restore 60 ENERGY over 25s."
     },
@@ -81,7 +81,7 @@
         255
       ],
       "amount": 100,
-      "price": 24,
+      "price": 240,
       "tier": 3,
       "text": "Restore 100 ENERGY over 50s."
     },
@@ -95,7 +95,7 @@
         88
       ],
       "amount": 30,
-      "price": 9,
+      "price": 90,
       "tier": 1,
       "text": "Temporary damage boost for 10s."
     },
@@ -109,7 +109,7 @@
         88
       ],
       "amount": 60,
-      "price": 18,
+      "price": 180,
       "tier": 2,
       "text": "Temporary damage boost for 25s."
     },
@@ -123,7 +123,7 @@
         88
       ],
       "amount": 100,
-      "price": 36,
+      "price": 360,
       "tier": 3,
       "text": "Temporary damage boost for 50s."
     },
@@ -137,7 +137,7 @@
         255
       ],
       "amount": 30,
-      "price": 9,
+      "price": 90,
       "tier": 1,
       "text": "Temporary rapid boost for 10s."
     },
@@ -151,7 +151,7 @@
         255
       ],
       "amount": 60,
-      "price": 18,
+      "price": 180,
       "tier": 2,
       "text": "Temporary rapid boost for 25s."
     },
@@ -165,7 +165,7 @@
         255
       ],
       "amount": 100,
-      "price": 36,
+      "price": 360,
       "tier": 3,
       "text": "Temporary rapid boost for 50s."
     },
@@ -179,7 +179,7 @@
         232
       ],
       "amount": 30,
-      "price": 8,
+      "price": 80,
       "tier": 1,
       "text": "Temporary speed boost for 10s."
     },
@@ -193,7 +193,7 @@
         232
       ],
       "amount": 60,
-      "price": 15,
+      "price": 150,
       "tier": 2,
       "text": "Temporary speed boost for 25s."
     },
@@ -207,7 +207,7 @@
         232
       ],
       "amount": 100,
-      "price": 30,
+      "price": 300,
       "tier": 3,
       "text": "Temporary speed boost for 50s."
     },
@@ -221,7 +221,7 @@
         125
       ],
       "amount": 125,
-      "price": 10,
+      "price": 100,
       "tier": 1,
       "text": "Place a mine; enemy contact causes a 125-damage blast."
     },
@@ -235,7 +235,7 @@
         255
       ],
       "amount": 12,
-      "price": 11,
+      "price": 110,
       "tier": 1,
       "text": "Place an ice field that slows enemies and deals weak pulses."
     },
@@ -249,7 +249,7 @@
         106
       ],
       "amount": 22,
-      "price": 15,
+      "price": 150,
       "tier": 2,
       "text": "Place a short-range electric turret that stuns its targets."
     },
@@ -263,7 +263,7 @@
         91
       ],
       "amount": 160,
-      "price": 12,
+      "price": 120,
       "tier": 1,
       "text": "Throw toward the cursor; explodes after a short flight."
     },
@@ -277,7 +277,7 @@
         255
       ],
       "amount": 35,
-      "price": 14,
+      "price": 140,
       "tier": 2,
       "text": "Throw toward the cursor; damages and stuns nearby enemies."
     }
@@ -294,7 +294,7 @@
     },
     "weapon": {
       "label": "WEAPON",
-      "text": "+5% damage, +3% fire rate per rank",
+      "text": "+5% damage, +3% crit damage per rank",
       "color": [
         255,
         183,
@@ -302,8 +302,8 @@
       ]
     },
     "core": {
-      "label": "ENGINE & ENERGY",
-      "text": "+3% speed, +4% energy regen per rank",
+      "label": "CORE",
+      "text": "+0.75% speed, +0.5% crit chance, +4% energy regen per rank",
       "color": [
         101,
         238,

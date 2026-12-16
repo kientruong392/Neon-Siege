@@ -43,9 +43,13 @@ def apply_level_scale(stat, value, level):
 def tuned_value(ship, stat, ranks):
     ranks = ranks or {}
     factors = {"max_health": ("chassis", .06), "armor": ("chassis", .05),
-               "damage": ("weapon", .05), "move_speed": ("core", .03)}
+               "damage": ("weapon", .05), "move_speed": ("core", .0075)}
     if stat == "fire_delay":
-        return ship[stat] / (1 + .03 * ranks.get("weapon", 0))
+        return ship[stat]
+    if stat == "crit_chance":
+        return min(1.0, ship.get("crit_chance", 0.03) + 0.005 * ranks.get("core", 0))
+    if stat == "crit_damage":
+        return ship.get("crit_damage", 1.30) + 0.03 * ranks.get("weapon", 0)
     kind, factor = factors.get(stat, ("core", 0))
     result = ship[stat] * (1 + factor * ranks.get(kind, 0))
     return round(result) if stat in ("max_health", "armor") else result
@@ -127,26 +131,53 @@ def draw_item(surface, key, center, size=44, time=0):
 
 
 class WorldLoot:
-    def __init__(self, position, kind, amount=1, key=""):
+    def __init__(self, position, kind, amount=1, key="", vel=None):
         self.pos, self.kind, self.amount, self.key = V(position), kind, amount, key
         self.life, self.age = (10.0 if kind=="flower" else 90.0), 0.0
         self.radius = 15
+        self.vel = V(vel) if vel is not None else V()
+        self.pulling = False
+        self.pull_speed = 0.0
+        self.pull_target = None
+        self.trail = []
 
-    def update(self, dt, player):
+    def update(self, dt, player, radius=75):
         self.age += dt
         self.life -= dt
-        self.pos += V(math.sin(self.age*1.4), math.cos(self.age*.9))*dt*8
+        if self.vel.length_squared() > 1.0:
+            self.pos += self.vel * dt
+            self.vel *= math.exp(-dt * 4.2)
+        else:
+            self.pos += V(math.sin(self.age*1.4), math.cos(self.age*.9))*dt*8
         offset = player-self.pos
-        if 0 < offset.length_squared() < 75**2:
-            self.pos += offset * min(1, dt*4)
+        dist = offset.length()
+        pull_range = max(75, radius)
+        if 0 < dist < pull_range:
+            self.pulling = True
+            self.pull_target = V(player)
+            self.trail.append(self.pos.copy())
+            if len(self.trail) > 6:
+                self.trail.pop(0)
+            self.pull_speed = min(680.0, max(165.0, self.pull_speed + 950.0 * dt))
+            self.pos += (offset / dist) * min(dist, self.pull_speed * dt)
+        else:
+            self.pulling = False
+            self.pull_speed = 0.0
+            self.pull_target = None
+            if self.trail:
+                self.trail.pop(0)
 
     def draw(self, surface, camera):
         p = self.pos-camera
+        color = ITEMS[self.key]["color"] if self.kind == "item" else {"credits": (255, 222, 102), "part": (182, 137, 255), "flower": (255, 137, 209)}[self.kind]
+        if getattr(self, "pulling", False) or getattr(self, "trail", None):
+            from game.entities.loot import draw_magnet_pull
+            draw_magnet_pull(surface, p, (self.pull_target - camera) if self.pull_target is not None else None,
+                             [pt - camera for pt in self.trail], color, self.age * 4)
         if self.kind == "item":
             draw_item(surface, self.key, p, 35, self.age)
             return
-        color = {"credits": (255, 222, 102), "part": (182, 137, 255), "flower": (255, 137, 209)}[self.kind]
-        draw_neon_halo(surface, p, color, 31, 130)
+        draw_neon_halo(surface, p, color, 34 if getattr(self, "pulling", False) else 31, 145 if getattr(self, "pulling", False) else 130)
         if self.kind == "flower":
             for index in range(6):
                 pygame.draw.circle(surface, color, p+V(8,0).rotate(index*60+self.age*30), 5)
@@ -158,16 +189,95 @@ class WorldLoot:
 
 
 class StationJunk:
-    def __init__(self, index, position):
+    FURNITURE_COLORS = {
+        "console": (88, 224, 245),
+        "rack": (118, 178, 255),
+        "crate_stack": (255, 194, 96),
+        "bench": (146, 206, 232),
+        "planter": (92, 242, 152),
+        "conduit": (175, 138, 255),
+        "sofa": (255, 146, 175),
+        "beacon": (255, 224, 102),
+    }
+
+    def __init__(self, index, position, art="console", angle=0):
         self.key = f"junk:{index}"
         self.pos = V(position)
-        self.radius = 18
-        self.art = ("engine", "battery", "cargo", "antenna", "crane", "relay")[index % 6]
-        self.size = 58
-        self.hp = self.max_hp = 28.0
-        self.color = (102, 192, 223)
+        self.art = art
+        self.angle = angle
+        self.radius = 20 if art in ("bench", "crate_stack", "sofa") else 16 if art in ("console", "rack", "planter") else 13
+        self.size = 44
+        self.hp = self.max_hp = 24.0
+        self.color = self.FURNITURE_COLORS.get(art, (102, 192, 223))
         self.hit_flash = 0.0
 
     def draw(self, surface, camera):
-        from game.rendering.environment_art import ART
-        ART.draw(surface,self.art,self.pos-camera,self.size,angle=int(self.key[5:])*47)
+        p = self.pos - camera
+        col = self.color
+        cx, cy = round(p.x), round(p.y)
+        draw_neon_halo(surface, p, col, self.radius * 1.45, 58)
+        art = self.art
+        if art == "console":
+            # Sleek angled workstation terminal with dual holographic monitors
+            body = pygame.Rect(cx - 20, cy - 12, 40, 24)
+            pygame.draw.rect(surface, (16, 30, 46), body, border_radius=4)
+            pygame.draw.rect(surface, col, body, 2, border_radius=4)
+            pygame.draw.rect(surface, (36, 98, 128), (cx - 15, cy - 8, 13, 9), border_radius=2)
+            pygame.draw.rect(surface, (36, 98, 128), (cx + 2, cy - 8, 13, 9), border_radius=2)
+            pygame.draw.line(surface, (215, 248, 255), (cx - 13, cy - 4), (cx - 4, cy - 4), 1)
+            pygame.draw.line(surface, (215, 248, 255), (cx + 4, cy - 4), (cx + 13, cy - 4), 1)
+            pygame.draw.rect(surface, (52, 78, 102), (cx - 12, cy + 4, 24, 4), border_radius=1)
+        elif art == "rack":
+            # Server / telemetry tower with horizontal drive bays and status LEDs
+            body = pygame.Rect(cx - 14, cy - 19, 28, 38)
+            pygame.draw.rect(surface, (14, 24, 40), body, border_radius=4)
+            pygame.draw.rect(surface, col, body, 2, border_radius=4)
+            for row in range(4):
+                ry = cy - 13 + row * 8
+                pygame.draw.rect(surface, (28, 48, 72), (cx - 10, ry, 20, 5), border_radius=1)
+                led = (96, 242, 160) if row % 2 == 0 else col
+                pygame.draw.circle(surface, led, (cx + 7, ry + 2), 2)
+        elif art == "crate_stack":
+            # Neatly stacked industrial supply pallet
+            pallet = pygame.Rect(cx - 22, cy - 16, 44, 32)
+            pygame.draw.rect(surface, (28, 34, 44), pallet, border_radius=3)
+            pygame.draw.rect(surface, (90, 98, 112), pallet, 1, border_radius=3)
+            for bx, by, bw, bh in ((-18, -12, 17, 24), (2, -12, 16, 11), (2, 1, 16, 11)):
+                box = pygame.Rect(cx + bx, cy + by, bw, bh)
+                pygame.draw.rect(surface, (36, 42, 52), box, border_radius=2)
+                pygame.draw.rect(surface, col, box, 2, border_radius=2)
+        elif art == "bench":
+            # Engineering diagnostic table with holo schematic
+            table = pygame.Rect(cx - 24, cy - 13, 48, 26)
+            pygame.draw.rect(surface, (18, 32, 48), table, border_radius=4)
+            pygame.draw.rect(surface, col, table, 2, border_radius=4)
+            pygame.draw.rect(surface, (24, 62, 86), (cx - 16, cy - 8, 32, 16), border_radius=2)
+            pygame.draw.line(surface, (215, 248, 255), (cx - 12, cy), (cx + 12, cy), 1)
+            pygame.draw.circle(surface, (215, 248, 255), (cx, cy), 5, 1)
+        elif art == "planter":
+            # Hydroponic station bio-planter with neon foliage
+            pot = pygame.Rect(cx - 16, cy - 14, 32, 28)
+            pygame.draw.rect(surface, (20, 36, 48), pot, border_radius=8)
+            pygame.draw.rect(surface, (76, 112, 128), pot, 2, border_radius=8)
+            for ox, oy, r in ((-5, -3, 7), (5, -2, 6), (0, 4, 7)):
+                pygame.draw.circle(surface, (24, 96, 62), (cx + ox, cy + oy), r)
+                pygame.draw.circle(surface, col, (cx + ox, cy + oy), r, 1)
+            pygame.draw.circle(surface, (205, 255, 224), (cx, cy - 1), 3)
+        elif art == "conduit":
+            # Illuminated power conduit pillar
+            pygame.draw.circle(surface, (18, 26, 46), (cx, cy), 15)
+            pygame.draw.circle(surface, col, (cx, cy), 15, 2)
+            pygame.draw.circle(surface, (62, 46, 108), (cx, cy), 9)
+            pygame.draw.circle(surface, (230, 220, 255), (cx, cy), 4)
+        elif art == "sofa":
+            # Crew lounge curved seating pod & low table
+            pod = pygame.Rect(cx - 22, cy - 11, 44, 22)
+            pygame.draw.rect(surface, (36, 22, 42), pod, border_radius=8)
+            pygame.draw.rect(surface, col, pod, 2, border_radius=8)
+            pygame.draw.line(surface, (255, 210, 225), (cx - 15, cy - 5), (cx + 15, cy - 5), 2)
+            pygame.draw.rect(surface, (22, 34, 52), (cx - 12, cy + 1, 24, 6), border_radius=2)
+        else:
+            # Exterior runway beacon bollard
+            pygame.draw.circle(surface, (28, 32, 42), (cx, cy), 12)
+            pygame.draw.circle(surface, col, (cx, cy), 12, 2)
+            pygame.draw.circle(surface, (255, 250, 210), (cx, cy), 5)

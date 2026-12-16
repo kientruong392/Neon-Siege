@@ -115,3 +115,102 @@ def draw_stun(surface, center, radius, elapsed):
         end = center - (start - center)
         middle = center + V(5, 0).rotate(phase * 41 + index * 90)
         pygame.draw.lines(surface, (255, 247, 158), False, [start, middle, end], 1)
+
+
+def draw_frozen(surface, center, radius, frozen_time, frost_chill_time=0.0):
+    """Crystalline ice encasement for the unified Frozen status (solid freeze -> thaw chill)."""
+    if frozen_time <= 0.0 and frost_chill_time <= 0.0:
+        return
+    center = V(center)
+    solid = frozen_time > 0.0
+    r = max(10, round(radius + (9 if solid else 5)))
+    side = r * 2 + 24
+    layer = pygame.Surface((side, side), pygame.SRCALPHA)
+    c = V(side / 2, side / 2)
+    # Jagged hexagonal ice prism encasing the actor
+    prism = [c + V(r * (1.06 if i % 2 == 0 else 0.90), 0).rotate(i * 60 + 15) for i in range(6)]
+    alpha_fill = 95 if solid else 45
+    pygame.draw.polygon(layer, (115, 224, 255, alpha_fill), prism)
+    pygame.draw.polygon(layer, (195, 246, 255, 225 if solid else 155), prism, 2)
+    # Sharp protruding ice crystal spikes around the shell
+    for i in range(6):
+        d = V(1, 0).rotate(i * 60 + 15)
+        s = d.rotate(90)
+        base = c + d * (r * 0.72)
+        tip = c + d * (r + (10 if solid else 5))
+        shard = [base + s * 4, tip, base - s * 4]
+        pygame.draw.polygon(layer, (148, 236, 255, 185 if solid else 120), shard)
+        pygame.draw.polygon(layer, (235, 252, 255, 230), shard, 1)
+    # Internal glacial fracture lines
+    pygame.draw.line(layer, (220, 250, 255, 170), prism[0], prism[3], 1)
+    pygame.draw.line(layer, (220, 250, 255, 170), prism[1], prism[4], 1)
+    if not solid:
+        # Cracking thaw highlight lines
+        pygame.draw.line(layer, (255, 255, 255, 195), c + V(-r * 0.5, -r * 0.3), c + V(r * 0.4, r * 0.4), 1)
+    surface.blit(layer, center - c)
+
+
+def draw_burn(surface, center, radius, burn_time, burn_stacks, elapsed):
+    """Layered flame visual for Burn: distinct effects for dying embers and Tiers 1, 2, 3."""
+    from game.systems.status_effects import effective_burn_tier
+    tier, ember_scale = effective_burn_tier(burn_time, burn_stacks)
+    if tier <= 0:
+        return
+    center = V(center)
+    dying = ember_scale < 0.99
+    r = max(10, round(radius + (3 if dying else 5 + tier * 3)))
+    side = r * 2 + 44
+    layer = pygame.Surface((side, side), pygame.SRCALPHA)
+    c = V(side / 2, side / 2)
+
+    # Outer heat aura scaled by tier
+    if not dying:
+        aura_col = {1: (255, 130, 42, 42), 2: (255, 92, 30, 62), 3: (255, 58, 36, 86)}[tier]
+        pygame.draw.circle(layer, aura_col, (round(c.x), round(c.y)), r + 3)
+        if tier == 3:
+            pygame.draw.circle(layer, (255, 196, 84, 195), (round(c.x), round(c.y)), r + 4, 2)
+        elif tier == 2:
+            pygame.draw.circle(layer, (255, 128, 46, 155), (round(c.x), round(c.y)), r + 2, 1)
+
+    # Animated flame tongues around the actor
+    tongue_count = 2 if dying else (3 if tier == 1 else 5 if tier == 2 else 7)
+    outer_col = (235, 115, 42, 165) if dying else {
+        1: (255, 138, 46, 210),
+        2: (255, 92, 32, 230),
+        3: (255, 54, 34, 245),
+    }[tier]
+    inner_col = (255, 190, 92, 170) if dying else {
+        1: (255, 212, 102, 215),
+        2: (255, 232, 128, 235),
+        3: (255, 252, 210, 250),
+    }[tier]
+
+    for i in range(tongue_count):
+        base_ang = i * (360.0 / tongue_count) + elapsed * (38 + tier * 24)
+        rad = math.radians(base_ang)
+        flicker = math.sin(elapsed * (14 + tier * 4) + i * 2.1)
+        bx = c.x + math.cos(rad) * (radius * 0.72)
+        by = c.y + math.sin(rad) * (radius * 0.58)
+        height = (8 if dying else (13 + tier * 6)) + flicker * (3 + tier)
+        width = 3.5 if dying else (4.5 + tier * 1.3)
+        sway = math.cos(elapsed * 11 + i * 1.7) * (2 + tier)
+        tip = (bx + sway, by - height)
+        left = (bx - width, by + 2)
+        right = (bx + width, by + 2)
+        pygame.draw.polygon(layer, outer_col, [left, tip, right])
+        itip = (bx + sway * 0.6, by - height * 0.58)
+        ileft = (bx - width * 0.52, by + 1)
+        iright = (bx + width * 0.52, by + 1)
+        pygame.draw.polygon(layer, inner_col, [ileft, itip, iright])
+
+    # Rising sparks for Tiers 2 & 3
+    if not dying and tier >= 2:
+        sparks = 3 if tier == 2 else 6
+        for i in range(sparks):
+            phase = (elapsed * (1.8 + tier * 0.5) + i * 0.37) % 1.0
+            sx = c.x + math.sin(i * 2.7 + elapsed * 5) * (radius * 0.85)
+            sy = c.y + radius * 0.3 - phase * (radius + 14 + tier * 4)
+            s_col = (255, 246, 175, max(40, round(255 * (1.0 - phase)))) if tier == 3 else (255, 192, 92, max(40, round(230 * (1.0 - phase))))
+            pygame.draw.circle(layer, s_col, (round(sx), round(sy)), 2 if tier == 3 else 1)
+
+    surface.blit(layer, center - c)

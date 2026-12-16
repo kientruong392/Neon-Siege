@@ -115,13 +115,13 @@ def validate_voyage(state, maximum_armor, maximum_energy=100):
     if sum(v*v for v in state["boost_direction"]) > 1.01:
         raise savegame.SaveError("Invalid boost direction.")
     offers = state["station_offers"]
-    if not isinstance(offers, list) or len(offers) > 9:
+    if not isinstance(offers, list) or len(offers) > 12:
         raise savegame.SaveError("Invalid vendor inventory.")
     for offer in offers:
         if (not isinstance(offer, dict) or set(offer) != {"part", "price", "vendor", "sold"}
                 or not isinstance(offer["part"], str) or offer["part"] not in PART_KEYS
-                or type(offer["price"]) is not int or not 1 <= offer["price"] <= 1000
-                or type(offer["vendor"]) is not int or not 0 <= offer["vendor"] <= 2
+                or type(offer["price"]) is not int or not 1 <= offer["price"] <= 20000
+                or type(offer["vendor"]) is not int or not 0 <= offer["vendor"] <= 3
                 or type(offer["sold"]) is not bool):
             raise savegame.SaveError("Invalid station offer.")
     devices = state["devices"]

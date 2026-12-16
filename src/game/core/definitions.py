@@ -122,10 +122,12 @@ def load_ships(root=DEFINITIONS_ROOT):
     ships = _records(document, "ships", path, ("name", "title", "description", "mode", "branch"),
                      ("damage", "fire_delay", "max_health", "move_speed", "armor", "radius",
                       "bullet_speed", "bullet_radius", "shots", "range", "pierce", "spread",
-                      "blast_radius", "melee_range", "regen"))
+                      "blast_radius", "melee_range", "regen", "crit_chance", "crit_damage"))
     for key, ship in ships.items():
         location = f"{path}/ships/{key}"
         _require(type(ship.get("tier")) is int and 0 <= ship["tier"] <= 2, location, "tier must be 0, 1 or 2")
+        _require(0 <= ship["crit_chance"] <= 1.0, f"{location}/crit_chance", "crit_chance must be in 0..1")
+        _require(ship["crit_damage"] >= 1.0, f"{location}/crit_damage", "crit_damage must be >= 1.0")
         _require(ship["mode"] in SHIP_MODES, location, f"unsupported mode {ship['mode']!r}")
         _require(ship["branch"] in ("starter", "single", "twin", "spread", "melee"), location, "unknown branch")
         for field in ("fire_delay", "max_health", "move_speed", "radius", "bullet_speed"):
@@ -256,7 +258,7 @@ def load_campaign(root=DEFINITIONS_ROOT):
         _require(1 <= level["live_cap"] <= 28, location, "live cap must stay in 1..28")
         _number(level.get("spawn_interval"), location + "/spawn_interval", positive=True)
         if expected == "combat":
-            _require(1 <= level["waves"] <= 4 and level["quota"] > 0, location, "combat requires finite waves")
+            _require(1 <= level["waves"] <= 7 and level["quota"] > 0, location, "combat requires finite waves")
         for field in ("miniboss_chance", "elite_chance"):
             _number(level.get(field), location + "/" + field)
             _require(level[field] <= 1, location, "probability must be in 0..1")

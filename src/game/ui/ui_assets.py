@@ -216,6 +216,59 @@ def render_upgrade(key, size=128):
             q = V(64, 64) + V(48, 0).rotate(angle)
             p.poly(regular(q, 6, 6), width=1)
             p.line([q, V(64, 64) + V(36, 0).rotate(angle)], p.color, 1, True)
+    elif key == "crit":
+        p.circle((64, 64), 38, p.color, 2)
+        p.circle((64, 64), 22, WHITE, 2)
+        for angle in range(0, 360, 90):
+            d = V(1, 0).rotate(angle)
+            p.line([V(64, 64) + d * 24, V(64, 64) + d * 50], p.color, 3, True)
+        p.poly([(64, 44), (72, 60), (88, 64), (72, 68), (64, 84), (56, 68), (40, 64), (56, 60)], WHITE, fill=p.color, width=2)
+    elif key == "crit_damage":
+        p.poly([(64, 16), (78, 50), (112, 64), (78, 78), (64, 112), (50, 78), (16, 64), (50, 50)], p.color, width=3)
+        p.poly([(64, 34), (73, 55), (94, 64), (73, 73), (64, 94), (55, 73), (34, 64), (55, 55)], WHITE, fill=p.color, width=2)
+        p.circle((64, 64), 9, WHITE, 2, glow=True)
+    elif key == "pierce":
+        for offset in (-18, 0, 18):
+            p.poly([(24 + offset, 26), (34 + offset, 26), (34 + offset, 102), (24 + offset, 102)], tuple(c // 2 for c in p.color), width=1)
+        p.line([(16, 64), (104, 64)], p.color, 6, True)
+        p.line([(16, 64), (108, 64)], WHITE, 2, True)
+        p.poly([(114, 64), (88, 48), (94, 64), (88, 80)], WHITE, fill=p.color, width=2)
+    elif key == "energy_core":
+        p.poly(regular((64, 64), 44, 6), width=3)
+        p.circle((64, 64), 28, p.color, 2, glow=True)
+        p.poly([(69, 30), (49, 64), (63, 64), (58, 98), (79, 60), (65, 60)], WHITE, fill=p.color, width=2)
+    elif key == "heavy_amp":
+        p.poly([(64, 16), (92, 46), (82, 46), (96, 86), (64, 112), (32, 86), (46, 46), (36, 46)], width=3)
+        p.poly([(64, 34), (78, 64), (64, 94), (50, 64)], WHITE, fill=p.color, width=2)
+        for sign in (-1, 1):
+            p.line([(64 + sign * 42, 32), (64 + sign * 48, 64), (64 + sign * 42, 96)], p.color, 3, True)
+    elif key == "nova_burst":
+        for r in (44, 30, 16):
+            p.circle((64, 64), r, p.color if r != 16 else WHITE, 3 if r == 44 else 2, glow=(r != 30))
+        for angle in range(0, 360, 45):
+            d = V(1, 0).rotate(angle)
+            p.line([V(64, 64) + d * 22, V(64, 64) + d * 50], WHITE if angle % 90 == 0 else p.color, 2, True)
+    elif key == "chain_lightning":
+        p.circle((26, 32), 11, p.color, 2, glow=True)
+        p.circle((102, 36), 11, p.color, 2, glow=True)
+        p.circle((64, 98), 12, p.color, 2, glow=True)
+        p.line([(34, 36), (56, 44), (68, 28), (92, 36)], WHITE, 3, True)
+        p.line([(96, 46), (76, 66), (84, 74), (70, 88)], p.color, 3, True)
+        p.line([(30, 42), (46, 68), (38, 76), (56, 90)], p.color, 3, True)
+    elif key == "thorns":
+        p.circle((64, 64), 24, p.color, 3, glow=True)
+        for angle in range(0, 360, 45):
+            d = V(1, 0).rotate(angle)
+            s = d.rotate(90)
+            p.poly([V(64, 64) + d * 24 + s * 7, V(64, 64) + d * 52, V(64, 64) + d * 24 - s * 7], WHITE, fill=p.color, width=2)
+        p.circle((64, 64), 10, WHITE, 2)
+    elif key == "bounty":
+        p.poly(regular((64, 64), 40, 8), width=3)
+        p.circle((64, 64), 26, WHITE, 2)
+        p.crystal((64, 64), 18, p.color)
+        for angle in (-45, 45, 135, 225):
+            d = V(1, 0).rotate(angle)
+            p.line([V(64, 64) + d * 34, V(64, 64) + d * 50], p.color, 3, True)
     else:
         raise KeyError(key)
     return p.result(size)

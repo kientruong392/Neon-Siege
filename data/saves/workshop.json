@@ -1,23 +1,36 @@
 {
   "version": 3,
-  "parts": 58375,
+  "parts": 72703,
   "crafted": [
     "falcon",
     "raptor",
     "bulwark",
     "specter",
-    "vanguard"
+    "vanguard",
+    "aegis",
+    "reaper",
+    "nova",
+    "hydra",
+    "lance",
+    "titan",
+    "prism",
+    "tempest"
   ],
   "components": {
     "hydra:weapon": 4,
     "raptor:chassis": 1,
     "prism:weapon": 1,
-    "prism:core": 4,
-    "titan:weapon": 1,
+    "prism:core": 5,
+    "titan:weapon": 2,
     "tempest:chassis": 1,
     "tempest:core": 1,
     "vanguard:chassis": 1,
-    "lance:weapon": 1
+    "lance:weapon": 1,
+    "prism:chassis": 1,
+    "raptor:core": 1,
+    "specter:core": 1,
+    "hydra:core": 1,
+    "bulwark:core": 1
   },
   "settled_runs": [
     "bcd94b6e58c4756158f5bd07",
@@ -69,7 +82,32 @@
     "a1ae8d8f2bbff68bf192be28",
     "ba503bf0c1e40143f53be877",
     "1d9cb7546628c553c68a7cdd",
-    "017fd2351daad0523eaebbfd"
+    "017fd2351daad0523eaebbfd",
+    "b8197e16919d4db5d0637688",
+    "0facb4cbff9dbef00b7f9338",
+    "8cefc2d148844bac5a62ca8b",
+    "78c500d0a22fcf95a63dea8f",
+    "df718c2fda14f0a4153d7c07",
+    "48e3a055acb35c04770b3e3a",
+    "5fc95ac1ab9a1d6e6e8dd885",
+    "7676e61d35c66cfb32346c78",
+    "6dd682ee2db9722329cec991",
+    "0b8660460cd7dc83107cd0f7",
+    "151f4ff3b0626c61636cf262",
+    "8c99a34fee50c866c7f26aa5",
+    "6d61fb1c55787c7567f22104",
+    "f93c7a74e534a951067a7708",
+    "dec1d873581b2091dfa26e8c",
+    "1491920da0e50bb48fbe2a5a",
+    "bd16610ee61e3c1457652f31",
+    "9d1c02c04a81a1d7f3942593",
+    "2d492d232469f3ccf4951f9d",
+    "bff6c07c17bde37453f49b69",
+    "5c506565d59cd18afac15043",
+    "a33dd8c949aa168a7c61e0d5",
+    "d62d1046b0629b86532e063d",
+    "8204b2c7fbdf3f0cc53b72f9",
+    "686c5fa162dd4e2ddd2143b9"
   ],
   "tuning": {
     "raptor": {
@@ -79,6 +117,26 @@
     "vanguard": {
       "core": 1,
       "chassis": 1
+    },
+    "nova": {
+      "chassis": 20,
+      "weapon": 20,
+      "core": 20
+    },
+    "tempest": {
+      "chassis": 20,
+      "weapon": 20,
+      "core": 20
+    },
+    "aegis": {
+      "chassis": 20,
+      "weapon": 20,
+      "core": 20
+    },
+    "hydra": {
+      "core": 9,
+      "chassis": 3,
+      "weapon": 4
     }
   },
   "discoveries": [
@@ -115,6 +173,7 @@
     "elite:hunter",
     "elite:jumper",
     "elite:leech",
+    "elite:magma",
     "elite:mine_layer",
     "elite:miner",
     "elite:mining",
@@ -154,11 +213,17 @@
     "enemy:miner",
     "enemy:mini_0_0",
     "enemy:mini_0_1",
+    "enemy:mini_0_guard",
     "enemy:mini_1_0",
     "enemy:mini_1_1",
+    "enemy:mini_1_crystal",
+    "enemy:mini_2_manta",
     "enemy:mini_2_weaver",
     "enemy:mini_3_1",
     "enemy:mini_3_2",
+    "enemy:mini_3_ember",
+    "enemy:mini_3_radiant",
+    "enemy:mini_4_reaper",
     "enemy:mining",
     "enemy:orbit_fighter",
     "enemy:phantom",
@@ -173,21 +238,35 @@
     "enemy:tank",
     "enemy:warden",
     "enemy:wisp",
+    "mission:anchors",
+    "mission:beacon",
+    "mission:salvage",
+    "mission:siege",
+    "mission:waves",
     "upgrade:armor",
+    "upgrade:bounty",
+    "upgrade:chain_lightning",
     "upgrade:cloak",
+    "upgrade:crit",
+    "upgrade:crit_damage",
     "upgrade:damage",
+    "upgrade:energy_core",
     "upgrade:firerate",
+    "upgrade:heavy_amp",
     "upgrade:hull",
     "upgrade:laser",
     "upgrade:lifesteal",
     "upgrade:magnet",
     "upgrade:melee_drone",
     "upgrade:missiles",
+    "upgrade:nova_burst",
     "upgrade:orbs",
+    "upgrade:pierce",
     "upgrade:ranged_drone",
     "upgrade:repair",
     "upgrade:shield",
-    "upgrade:speed"
+    "upgrade:speed",
+    "upgrade:thorns"
   ],
   "introduced_ships": [
     "reaper",

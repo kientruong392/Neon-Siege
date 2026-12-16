@@ -106,9 +106,23 @@ def avoid_obstacles(actor, movement, dt, game):
 
 
 def update_enemy(actor, dt, target, game):
+    from game.systems.status_effects import update_actor_burn, FROZEN_CHILL_DURATION
     actor.age += dt
     actor.hit_flash = max(0, actor.hit_flash - dt)
-    slow = actor.slow_time > 0
+    update_actor_burn(actor, dt, game)
+    if actor.hp <= 0:
+        return
+    frozen = getattr(actor, "frozen_time", 0.0)
+    if frozen > 0.0:
+        actor.frozen_time = max(0.0, frozen - dt)
+        if actor.frozen_time <= 0.0:
+            actor.frost_chill_time = max(getattr(actor, "frost_chill_time", 0.0), FROZEN_CHILL_DURATION)
+        actor.slow_time = max(0, actor.slow_time - dt)
+        return
+    chill = getattr(actor, "frost_chill_time", 0.0)
+    if chill > 0.0:
+        actor.frost_chill_time = max(0.0, chill - dt)
+    slow = actor.slow_time > 0 or chill > 0.0
     actor.slow_time = max(0, actor.slow_time - dt)
     if actor.stun_time > 0:
         actor.stun_time = max(0, actor.stun_time - dt)
@@ -116,6 +130,30 @@ def update_enemy(actor, dt, target, game):
     actor.rotation += dt * 1.1
     actor.cooldown -= dt
     actor.state_time = max(0, actor.state_time - dt)
+    if getattr(actor, "pull_time", 0.0) > 0.0:
+        actor.pull_time = max(0.0, actor.pull_time - dt)
+        if game and game.mode == "playing" and not getattr(game, "in_trial", False):
+            actor._pull_target = game.player.copy()
+            to_actor = actor.pos - game.player
+            pdist = to_actor.length()
+            if getattr(game, "boost_left", 0.0) <= 0.0 and actor.radius + game.player_radius + 14 < pdist < 395:
+                pull_spd = 175.0 * (0.48 + 0.52 * (1.0 - pdist / 395.0))
+                game.player = game.arena.move(game.player, (to_actor / pdist) * (pull_spd * dt), game.player_radius)
+        else:
+            actor._pull_target = None
+    # Nearby enemies prioritize attacking and destroying active defense turrets!
+    turret_target = None
+    if game and getattr(game, "space_devices", None):
+        near_turrets = game.space_devices.active_turrets(actor.pos, 340.0)
+        if near_turrets:
+            turret_target = min(near_turrets, key=lambda t: (t.pos - actor.pos).length_squared())
+            target = turret_target.pos
+            hit_cd = max(0.0, getattr(actor, "_turret_hit_cd", 0.0) - dt)
+            if hit_cd <= 0.0 and (turret_target.pos - actor.pos).length_squared() <= (actor.radius + turret_target.radius + 10) ** 2:
+                dmg = ENEMY_TYPES[actor.kind]["damage"] * (1 + game.stage_index * 0.013) * (1.5 if actor.elite else 1.0)
+                game.space_devices.damage_turret(game, turret_target, dmg)
+                hit_cd = 0.65
+            actor._turret_hit_cd = hit_cd
     offset = V(target) - actor.pos
     distance = offset.length()
     direction = offset / distance if distance else V(1, 0)
@@ -192,13 +230,12 @@ def update_enemy(actor, dt, target, game):
         movement *= .35 if actor.protected else 1
     if actor.cooldown <= 0 and game and not data.get("miniboss"):
         fire_enemy(actor, direction, distance, game)
-        actor.cooldown = data["period"]
+        actor.cooldown = data["period"] + (3.2 if attack == "singularity" else 0.0)
     if slow:
         movement *= .55
     if game:
         if actor.charge_time <= 0:
             movement = avoid_obstacles(actor, movement, dt, game)
-        movement += game.arena.force(actor.pos)
         previous = actor.pos.copy()
         actor.pos = game.arena.move(actor.pos, movement * dt, actor.radius)
         if movement.length_squared() and (actor.pos-previous).length_squared() < movement.length_squared()*dt*dt*.15:
@@ -280,7 +317,7 @@ def fire_enemy(actor, direction, distance, game):
             game.shock_arcs.append((actor.pos.copy(), game.player.copy(), .35))
             game.combat_text(game.player, "ENERGY DRAIN", color)
     elif attack == "heat_beam":
-        beam(game, actor.pos, actor.locked_direction, color, 780, 15, .95)
+        beam(game, actor.pos, actor.locked_direction, color, 780, 15, .95, kind="heat")
     elif attack == "magma":
         zone(game, actor.pos, 76, .85, 3.5, color=color, kind="heat")
     elif attack == "radiation":
@@ -290,9 +327,15 @@ def fire_enemy(actor, direction, distance, game):
         zone(game, actor.pos, 14, 0, .14, actor.pos+actor.locked_direction*260, color, "emp")
     elif attack == "shockwave":
         zone(game, actor.pos, 390, 1.05, 2.0, color=color, kind="shockwave")
-    elif attack in ("gravity", "singularity"):
-        kind = "repulsor" if attack=="singularity" and int(actor.age/4)%2 else "blackhole"
-        zone(game, actor.pos+direction*100, 200 if attack=="singularity" else 155, 1.25, 2.7, color=color, kind=kind)
+    elif attack == "gravity":
+        beam(game, actor.pos, actor.locked_direction, color, 580, 12, 1.0)
+        volley(game, actor.pos, actor.locked_direction, (-22, 22), 215, color, 8, damage)
+    elif attack == "singularity":
+        if distance < 420:
+            actor.pull_time = 1.65
+            actor._pull_target = game.player.copy()
+            game.combat_text(actor.pos - V(0, 22), "GRAVITY PULL", color, 0.75)
+        ring(game, actor.pos, 6, actor.age * 28, 175, color, turn=18)
     elif attack == "guardian" and not actor.protected:
         ring(game, actor.pos, 14, actor.age*10, 195, color, gap=direction.as_polar()[1])
 

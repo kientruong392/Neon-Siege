@@ -462,7 +462,7 @@
         255
       ],
       "intel": [
-        "A warned well attracts nearby ships. Boost tangentially to escape."
+        "Locks a piercing void lance flanked by twin gravity bolts. Strafe before it fires."
       ]
     },
     "stalker": {
@@ -528,7 +528,7 @@
         255
       ],
       "intel": [
-        "Alternates attraction and repulsion. The rim shows force direction."
+        "Emits an outward repulsor wave with a curving void spiral. Weave between the arcs."
       ]
     },
     "guardian": {

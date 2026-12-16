@@ -24,6 +24,7 @@ class SurvivalSystems:
         self.cloak_time = 0.0
         self.cloak_clock = 8.0
         self.support_clock = 0.0
+        self.nova_burst_clock = 5.0
         self.dash_cooldown = self.dash_remaining = 0.0
         self.dash_power = 1.0
         self.dash_direction = V(1, 0)
@@ -31,6 +32,8 @@ class SurvivalSystems:
         self.dash_energy_refunded = False
         self.xp_gems = []
         self.support_beams = []
+        from game.systems.heavy_weapons import init_heavy_state
+        init_heavy_state(self)
         self.shake_timer = 0.0
         self.fan_flash = 0.0
         self.dash_contact_frame = False
@@ -79,10 +82,42 @@ class SurvivalSystems:
 
     def move_speed(self):
         speed=self.stat_override("speed",self.hull_stat("move_speed") * (1 + .08 * self.perks.get("speed", 0)))
+        if self.ship_id=="reaper" and getattr(self,"reaper_demon_time",0)>0:
+            speed*=1.30
+        if self.ship_id=="aegis" and getattr(self,"aegis_haste_time",0)>0:
+            speed*=1.35
+        if getattr(self, "slipstream_time", 0) > 0:
+            speed *= 1.55
+        if getattr(getattr(self, "sector_mission", None), "anomaly", "") == "overcharged":
+            speed *= 1.15
+        if getattr(self, "landmark_buff", "") == "void_ring":
+            speed *= 1.35
         return speed*(.35 if self.ship_id=="lance" and self.charge_time>0 else 1)
 
     def pickup_radius(self):
-        return self.stat_override("magnet",28 + self.perks.get("magnet", 0) * 8)
+        return self.stat_override("magnet", 60 + self.perks.get("magnet", 0) * 42)
+
+    def crit_chance(self, ship_id=None):
+        base_pct = self.hull_stat("crit_chance", ship_id) * 100.0
+        bonus_pct = self.perks.get("crit", 0) * 7.0 if ship_id is None else 0.0
+        if ship_id is None and getattr(self, "buffs", {}).get("crit_chance", 0) > 0:
+            from game.entities.loot import pickup_tier_stats
+            tier = getattr(self, "buff_tiers", {}).get("crit_chance", 1) or 1
+            bonus_pct += pickup_tier_stats("crit_chance", tier)[0]
+        if ship_id is None and getattr(self, "landmark_buff", "") == "caldera":
+            bonus_pct += 15.0
+        pct = self.stat_override("crit_chance", base_pct + bonus_pct) if ship_id is None else base_pct
+        return max(0.0, min(1.0, pct / 100.0))
+
+    def crit_damage(self, ship_id=None):
+        base_pct = self.hull_stat("crit_damage", ship_id) * 100.0
+        bonus_pct = self.perks.get("crit_damage", 0) * 25.0 if ship_id is None else 0.0
+        if ship_id is None and getattr(self, "buffs", {}).get("crit_damage", 0) > 0:
+            from game.entities.loot import pickup_tier_stats
+            tier = getattr(self, "buff_tiers", {}).get("crit_damage", 1) or 1
+            bonus_pct += pickup_tier_stats("crit_damage", tier)[0]
+        pct = self.stat_override("crit_damage", base_pct + bonus_pct) if ship_id is None else base_pct
+        return max(1.0, pct / 100.0)
 
     def save_profile(self, candidate=None):
         if self.profile_error:
@@ -97,6 +132,11 @@ class SurvivalSystems:
 
     def award_parts(self, amount, position=None):
         amount = max(0,int(amount))
+        bounty_rank = self.perks.get("bounty", 0)
+        if bounty_rank > 0 and amount > 0 and not getattr(self, "at_station", False):
+            amount = max(amount + 1, round(amount * (1 + 0.20 * bounty_rank)))
+        if amount > 0 and not getattr(self, "at_station", False) and getattr(getattr(self, "sector_mission", None), "anomaly", "") == "rich_salvage":
+            amount = max(amount + 1, round(amount * 1.35))
         previous=self.currency
         debt = min(self.extra["fine_debt"],amount)
         self.extra["fine_debt"] -= debt
@@ -111,11 +151,12 @@ class SurvivalSystems:
         if ship_id in self.profile["crafted"]:
             self.workshop_status = "Hull already unlocked."
             return False
+        cheat_free = bool(getattr(self, "cheat_enabled", False))
         parent = PARENTS.get(ship_id)
-        if parent and parent not in self.profile["crafted"]:
+        if not cheat_free and parent and parent not in self.profile["crafted"]:
             self.workshop_status = "Unlock " + SHIPS[parent]["name"] + " first."
             return False
-        required = progression.recipe(ship_id)
+        required = {} if cheat_free else progression.recipe(ship_id)
         if any(self.profile["components"].get(key, 0) < count for key, count in required.items()):
             self.workshop_status = "Buy this hull's frame, weapon and core at a station, then retreat to secure them."
             return False
@@ -128,7 +169,7 @@ class SurvivalSystems:
         if not self.save_profile(candidate):
             return False
         self.profile = candidate
-        self.workshop_status = SHIPS[ship_id]["name"] + " unlocked. Deploy at an XP tier milestone."
+        self.workshop_status = SHIPS[ship_id]["name"] + (" unlocked (CHEAT: FREE)." if cheat_free else " unlocked. Deploy at an XP tier milestone.")
         self.audio.play("evolve")
         return True
 
@@ -252,6 +293,10 @@ class SurvivalSystems:
             self.finish_level()
             return
         else:
+            # Non-wave mission sectors (Anchors, Beacon, Bounty, Siege) manage their own enemy spawns & win conditions!
+            mission = getattr(self, "sector_mission", None)
+            if self.stage_timer > 0 and mission is not None and not mission.uses_waves():
+                return
             quota = progression.wave_size(self.stage, self.wave)
             self.spawn_timer -= dt
             if self.spawned < quota and self.spawn_timer <= 0:
@@ -289,6 +334,8 @@ class SurvivalSystems:
         ship = SHIPS[self.ship_id]
         fraction = min(1, self.fan_hold / ship.get("fan_charge", 2.5))
         reach = ship["melee_range"] + (ship.get("fan_max", 260) - ship["melee_range"]) * fraction
+        if self.ship_id == "reaper" and getattr(self, "reaper_demon_time", 0) > 0:
+            return reach * 1.25, math.pi
         return reach, math.radians(35 + 60 * fraction)
 
     def aegis_rate_scale(self):
@@ -323,7 +370,8 @@ class SurvivalSystems:
         self.emit_fleet_fx("slash",self.player,self.thrust_direction)
 
     def fire_dash(self):
-        if self.dash_cooldown > 0 or self.dash_remaining > 0:
+        god = bool(getattr(self, "cheat_enabled", False) and getattr(self, "god_mode", False))
+        if (not god and self.dash_cooldown > 0) or self.dash_remaining > 0:
             self.charge_time = 0
             return
         fraction = min(1, self.charge_time / 2)
@@ -331,7 +379,7 @@ class SurvivalSystems:
         self.dash_direction = self.aim_direction()
         self.dash_power = .8 + fraction * 1.6
         self.dash_speed = (120 + 420 * fraction) / self.dash_remaining
-        self.dash_cooldown = SHIPS[self.ship_id].get("dash_recovery",5) + self.dash_remaining
+        self.dash_cooldown = self.dash_remaining if god else (SHIPS[self.ship_id].get("dash_recovery",5) + self.dash_remaining)
         self.dash_hits = set()
         self.charge_time = 0
         self.dash_energy_refunded = False
@@ -358,6 +406,9 @@ class SurvivalSystems:
                 self.dash_hits.add(key)
                 enemy_hit = isinstance(target, (Enemy, Boss)) and target.hp > 0
                 self.damage_target(target, self.weapon_damage() * self.dash_power)
+                if enemy_hit and self.ship_id == "aegis" and getattr(self, "heavy_cooldown", 0.0) > 0:
+                    max_cd = getattr(self, "heavy_max_cooldown", 13.0)
+                    self.heavy_cooldown = max(0.0, self.heavy_cooldown - max_cd * 0.10)
                 if enemy_hit and not self.dash_energy_refunded:
                     self.dash_energy_refunded = True
                     ship = SHIPS[self.ship_id]
@@ -402,6 +453,28 @@ class SurvivalSystems:
         if self.perks.get("cloak") and self.cloak_clock <= 0:
             self.cloak_time = 2
             self.cloak_clock = max(6, 15 - self.perks["cloak"] * 2)
+        nova_rank = self.perks.get("nova_burst", 0)
+        if nova_rank > 0 and self.mode == "playing":
+            self.nova_burst_clock = max(0.0, getattr(self, "nova_burst_clock", 5.0) - dt)
+            if self.nova_burst_clock <= 0:
+                reach = 155 + nova_rank * 28
+                dmg = self.weapon_damage() * (0.9 + 0.35 * nova_rank)
+                hit_any = False
+                for target in list(self.targets()):
+                    delta = target.pos - self.player
+                    dist = delta.length()
+                    if dist < reach + target.radius:
+                        hit_any = True
+                        self.damage_target(target, dmg)
+                        if isinstance(target, Enemy) and target.hp > 0 and dist > 0.1:
+                            target.pos = self.arena.move(target.pos, (delta / dist) * (55 + nova_rank * 14), target.radius)
+                if hit_any:
+                    self.combat_rings.append([self.player.copy(), reach, .38, UPGRADES["nova_burst"]["color"]])
+                    self.burst(self.player, UPGRADES["nova_burst"]["color"], 18, .9)
+                    self.audio.play("shield")
+                    self.nova_burst_clock = max(3.4, 8.2 - nova_rank * 1.1)
+                else:
+                    self.nova_burst_clock = 0.6
         if self.support_clock > 0:
             return
         self.support_clock = 1.4

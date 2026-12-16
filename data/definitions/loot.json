@@ -2,36 +2,54 @@
   "schema_version": 1,
   "crate_types": {
     "supply": {
+      "label": "COMMON SUPPLY",
       "hp": 50,
       "color": [
         166,
         183,
         205
       ],
-      "drops": 1
+      "drops": 1,
+      "tier_weights": [
+        85,
+        13,
+        2
+      ]
     },
     "power": {
+      "label": "RARE SUPPLY",
       "hp": 90,
       "color": [
         85,
         178,
         255
       ],
-      "drops": 2
+      "drops": 2,
+      "tier_weights": [
+        66,
+        27,
+        7
+      ]
     },
     "armored": {
+      "label": "ELITE SUPPLY",
       "hp": 150,
       "color": [
         192,
         132,
         255
       ],
-      "drops": 3
+      "drops": 3,
+      "tier_weights": [
+        50,
+        34,
+        16
+      ]
     }
   },
   "pickups": {
     "heal": {
-      "name": "REPAIR +30 HP",
+      "name": "REPAIR",
       "short": "HP",
       "color": [
         96,
@@ -42,51 +60,51 @@
       "weight": 32
     },
     "damage": {
-      "name": "OVERDRIVE x1.65",
+      "name": "OVERDRIVE",
       "short": "DMG",
       "color": [
         255,
         155,
         77
       ],
-      "duration": 10,
+      "duration": 14,
       "weight": 23
     },
     "invulnerable": {
-      "name": "PHASE SHIELD 2s",
-      "short": "2s",
+      "name": "PHASE SHIELD",
+      "short": "INV",
       "color": [
         255,
         220,
         92
       ],
-      "duration": 2,
+      "duration": 5,
       "weight": 12
     },
     "speed": {
-      "name": "THRUST x1.35",
+      "name": "THRUST",
       "short": "SPD",
       "color": [
         65,
         230,
         244
       ],
-      "duration": 8,
+      "duration": 13,
       "weight": 20
     },
     "rapid": {
-      "name": "RAPID FIRE x1.4",
+      "name": "RAPID FIRE",
       "short": "RAP",
       "color": [
         216,
         135,
         255
       ],
-      "duration": 8,
+      "duration": 13,
       "weight": 18
     },
     "energy": {
-      "name": "ENERGY CELL +35",
+      "name": "ENERGY CELL",
       "short": "NRG",
       "color": [
         88,
@@ -95,6 +113,28 @@
       ],
       "duration": 0,
       "weight": 10
+    },
+    "crit_chance": {
+      "name": "CRIT RATE",
+      "short": "CRT",
+      "color": [
+        255,
+        206,
+        72
+      ],
+      "duration": 14,
+      "weight": 18
+    },
+    "crit_damage": {
+      "name": "CRIT DMG",
+      "short": "CDMG",
+      "color": [
+        255,
+        118,
+        86
+      ],
+      "duration": 14,
+      "weight": 18
     },
     "parts": {
       "name": "CREDIT +1",

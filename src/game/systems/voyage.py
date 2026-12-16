@@ -33,13 +33,15 @@ class VoyageSystems:
         self.station_origin = V()
         self.dock_return = RestWorld.ENTRY.copy()
         self.dock_anim = 0.0
-        self.zoom = 1.0
+        self.zoom = self.camera_zoom_base() if hasattr(self, "camera_zoom_base") else 1.0
         self.nitro = False
         self.move_heading = V(1, 0)
         self.visual_heading = self.move_heading.copy()
         self.movement_input = V()
         self.info_panel = ""
         self.station_vendor = 0
+        self.station_vendor_kind = "parts"
+        self.station_vendor_name = "ENGINEER"
         self.station_status = ""
         self.space_devices = None
         self.phase_notice = 0.0
@@ -71,13 +73,15 @@ class VoyageSystems:
         self.dock_anim = 0.0
         if self.docked:
             self.player = RestWorld.DOCK.copy()
-        self.zoom = 1.0
+        self.zoom = self.camera_zoom_base() if hasattr(self, "camera_zoom_base") else 1.0
         self.nitro = False
         self.move_heading = V(1, 0)
         self.visual_heading = self.move_heading.copy()
         self.movement_input = V()
         self.info_panel = ""
         self.station_vendor = 0
+        self.station_vendor_kind = "parts"
+        self.station_vendor_name = "ENGINEER"
         self.station_status = ""
         self.phase_notice = 0.0
         self.world_layer = None
@@ -123,7 +127,7 @@ class VoyageSystems:
                    world_origin=[0.0, 0.0], health=self.max_health, shield=self.max_shield,
                    shield_charge=0.0, elapsed=0.0, spawn_timer=1.2, shot_timer=.25,
                    invincible=1.5, missile_timer=.7, charge_time=0.0,
-                   prism_heat=0.0, prism_idle=0.0, prism_lock=0.0, tempest_shots=0,
+                   prism_heat=0.0, prism_idle=0.0, prism_lock=0.0, prism_cool_delay=0.0, tempest_shots=0,
                    radiation_time=0.0, jam_time=0.0,
                    level_banner=2.4, banner_title=f"CHAPTER {self.stage.chapter + 1}: REDEPLOYMENT",
                    banner_subtitle=LEVELS[start].map_name)
@@ -188,11 +192,20 @@ class VoyageSystems:
         if not next_hulls:
             next_hulls = [key for key in SHIPS if key != "falcon" and key not in unlocked]
         focus = rng.choice(next_hulls or [key for key in SHIPS if key != "falcon"])
+        arena_vendors = getattr(getattr(self, "arena", None), "vendors", None)
+        if arena_vendors is not None:
+            vendor_ids = [v["vendor_id"] for v in arena_vendors if v["kind"] == "parts"]
+        else:
+            vendor_ids = list(range(3))
         offers = []
-        for vendor in range(3):
+        for slot, vendor in enumerate(vendor_ids):
             for index, kind in enumerate(PART_TYPES):
-                ship_id = focus if vendor == 0 else rng.choice([key for key in SHIPS if key != "falcon"])
-                price = (180 if SHIPS[ship_id]["tier"] == 1 else 480) + index * 35
+                ship_id = focus if slot == 0 else rng.choice([key for key in SHIPS if key != "falcon"])
+                # Base prices x10; Tier-1 parts then reduced by 50% (900 + index * 175).
+                if SHIPS[ship_id]["tier"] == 1:
+                    price = 900 + index * 175
+                else:
+                    price = 4800 + index * 350
                 offers.append(dict(part=f"{ship_id}:{kind}", price=price, vendor=vendor, sold=False))
         return offers
 
@@ -233,7 +246,6 @@ class VoyageSystems:
         self.station_age = 0.0
         self.dock_saved = False
         self.dock_save_retry = 0.0
-        self.station_offers = self.make_station_offers()
         self.station_status = ""
         self.clear_banner = 0.0
         self.invincible = 0.0
@@ -248,12 +260,15 @@ class VoyageSystems:
         self.nova_blasts = []
         self.shock_arcs = []
         self.support_beams = []
+        from game.systems.heavy_weapons import clear_heavy_effects
+        clear_heavy_effects(self)
         self.fan_flash = 0.0
         self.nitro = False
         self.boost_left = self.dash_remaining = self.charge_time = 0
         self.reset_weapon_motion()
         self.space_devices = None
         self.arena = RestWorld(self.stage, self.world_seed)
+        self.station_offers = self.make_station_offers()
         self.loading_frame("Hangar geometry ready", .35, force=True)
         self.prepare_station_expansion()
         self.change_mode("rest")
@@ -304,11 +319,13 @@ class VoyageSystems:
             self.audio.set_laser(False)
             self.audio.play("shield")
             return
-        for index, pos in enumerate(RestWorld.VENDORS):
-            if (self.player - pos).length_squared() < (124 if index<3 else 170) ** 2:
-                self.station_vendor = index
+        for vendor in getattr(self.arena, "vendors", ()):
+            if (self.player - vendor["pos"]).length_squared() < vendor["interact_r"] ** 2:
+                self.station_vendor = vendor["vendor_id"]
+                self.station_vendor_kind = vendor["kind"]
+                self.station_vendor_name = vendor["name"]
                 self.station_status = ""
-                self.shop_tab = "parts" if index<3 else "serums"
+                self.shop_tab = "parts" if vendor["kind"] == "parts" else "serums"
                 self.shop_page = 0
                 self.commerce.selected = None
                 self.commerce.context = None
@@ -319,8 +336,12 @@ class VoyageSystems:
 
     def read_movement_input(self, keys=None):
         keys = pygame.key.get_pressed() if keys is None else keys
-        return V(int(keys[pygame.K_d] or keys[pygame.K_RIGHT]) - int(keys[pygame.K_a] or keys[pygame.K_LEFT]),
-                 int(keys[pygame.K_s] or keys[pygame.K_DOWN]) - int(keys[pygame.K_w] or keys[pygame.K_UP]))
+        k_up = self.key_for("move_up") if hasattr(self, "key_for") else pygame.K_w
+        k_dn = self.key_for("move_down") if hasattr(self, "key_for") else pygame.K_s
+        k_lt = self.key_for("move_left") if hasattr(self, "key_for") else pygame.K_a
+        k_rt = self.key_for("move_right") if hasattr(self, "key_for") else pygame.K_d
+        return V(int(keys[k_rt] or keys[pygame.K_RIGHT]) - int(keys[k_lt] or keys[pygame.K_LEFT]),
+                 int(keys[k_dn] or keys[pygame.K_DOWN]) - int(keys[k_up] or keys[pygame.K_UP]))
 
     def update_visual_heading(self, dt):
         # Aim and combat dashes stay responsive; keyboard steering eases the
@@ -337,9 +358,12 @@ class VoyageSystems:
             self.visual_heading.rotate_ip(math.copysign(step, angle))
 
     def boost(self):
-        if self.docked or self.mode not in ("playing", "rest") or self.boost_cd > 0 or self.boost_left > 0:
+        if self.docked or self.mode not in ("playing", "rest") or self.boost_left > 0:
             return False
-        if self.energy_lock or self.energy < self.BOOST_ENERGY_COST:
+        god = bool(getattr(self, "cheat_enabled", False) and getattr(self, "god_mode", False))
+        if not god and self.boost_cd > 0:
+            return False
+        if not god and (self.energy_lock or self.energy < self.BOOST_ENERGY_COST):
             self.save_toast, self.save_toast_timer = f"NEED {self.BOOST_ENERGY_COST} ENERGY TO BOOST", 1.5
             return False
         # Space is handled before simulation, so sample current keys rather
@@ -350,20 +374,29 @@ class VoyageSystems:
             self.move_heading = movement.normalize()
         self.boost_direction = self.move_heading.copy()
         self.visual_heading = self.boost_direction.copy()
-        self.energy -= self.BOOST_ENERGY_COST
-        self.energy_delay = 3
         self.boost_left = self.BOOST_DURATION
-        self.boost_cd = 1.2
-        if self.energy <= .01:
-            self.energy_lock = True
+        if not god:
+            self.energy -= self.BOOST_ENERGY_COST
+            self.energy_delay = 3
+            self.boost_cd = 1.2
+            if self.energy <= .01:
+                self.energy_lock = True
+        else:
+            self.boost_cd = 0.0
+            self.energy = self.energy_capacity()
+            self.energy_lock = False
         self.audio.play("boost")
         return True
 
     def update_thrusters(self, dt, shifting=False):
-        self.energy_delay = max(0, self.energy_delay - dt)
-        self.boost_cd = max(0, self.boost_cd - dt)
-        self.nitro = bool(shifting and not self.energy_lock and self.energy > 0 and self.boost_left <= 0)
-        if self.nitro:
+        god = bool(getattr(self, "cheat_enabled", False) and getattr(self, "god_mode", False))
+        self.energy_delay = 0.0 if god else max(0, self.energy_delay - dt)
+        self.boost_cd = 0.0 if god else max(0, self.boost_cd - dt)
+        self.nitro = bool(shifting and (god or (not self.energy_lock and self.energy > 0)) and self.boost_left <= 0)
+        if god:
+            self.energy = self.energy_capacity()
+            self.energy_lock = False
+        elif self.nitro:
             self.energy = max(0, self.energy - (22 / 3) * dt)
             self.energy_delay = 2.5
             if self.energy <= .01:
@@ -373,7 +406,8 @@ class VoyageSystems:
             self.energy = min(self.energy_capacity(), self.energy + self.energy_recovery_rate() * dt)
         if self.energy_lock and self.energy >= 25:
             self.energy_lock = False
-        target = .80 if self.boost_left > 0 else .89 if self.nitro else 1
+        base_zoom = self.camera_zoom_base() if hasattr(self, "camera_zoom_base") else 1.0
+        target = base_zoom * (.80 if self.boost_left > 0 else .89 if self.nitro else 1.0)
         self.zoom += (target - self.zoom) * min(1, dt * 7)
         return 1.75 if self.nitro else 1.0
 
@@ -405,24 +439,20 @@ class VoyageSystems:
             self.player_slowed=slowed
             speed = self.move_speed() * multiplier * terrain_scale
             if self.buffs["speed"] > 0:
-                speed *= 1.35
+                from game.entities.loot import pickup_tier_stats
+                speed *= pickup_tier_stats("speed", getattr(self, "buff_tiers", {}).get("speed", 1) or 1)[0]
             gravity = V()
             if self.mode == "playing" and not getattr(self, "in_trial", False):
-                gravity += self.environment.field_force(self.player, self.danger_zones)
-                if self.environment.in_blackhole(self.player, self.danger_zones):
-                    speed *= .45
-                if self.environment.storm_active:
-                    if self.environment.storm_kind == "meteor":
-                        speed *= .82
-                        gravity += self.environment.storm_axis * 80
-                    elif self.environment.storm_kind == "void_warp":
-                        speed *= .75
+                gravity += self.environment.total_force(self.player, self.danger_zones)
+                if self.environment.in_any_blackhole(self.player, self.danger_zones):
+                    speed *= .90
                 if any(zone.kind=="stasis" and zone.active and (zone.pos-self.player).length_squared()<zone.radius**2
                        for zone in self.danger_zones):
                     speed*=.6
-                if gravity.length_squared() > 195 ** 2:
-                    gravity.scale_to_length(195)
-            self.player = self.arena.move(self.player, (direction * speed + self.arena.force(self.player) + gravity) * dt, self.player_radius)
+            pull = self.arena.force(self.player) + gravity
+            if pull.length_squared() > 325 ** 2:
+                pull.scale_to_length(325)
+            self.player = self.arena.move(self.player, (direction * speed + pull) * dt, self.player_radius)
             if self.nitro:
                 self.burst(self.player, (75, 185, 255), 1, .2)
 
@@ -431,10 +461,13 @@ class VoyageSystems:
         self.station_age += dt
         self.arena.update(self.station_age, self.player)
         self.shot_timer = max(0, self.shot_timer - dt)
+        from game.systems.heavy_weapons import update_heavy_fx
+        update_heavy_fx(self, dt)
         self.tick_dash_cooldown(dt)
         self.dock_save_retry = max(0, self.dock_save_retry - dt)
         if self.docked:
-            self.zoom += (1 - self.zoom) * min(1, dt * 5)
+            base_zoom = self.camera_zoom_base() if hasattr(self, "camera_zoom_base") else 1.0
+            self.zoom += (base_zoom - self.zoom) * min(1, dt * 5)
             self.boost_cd = max(0, self.boost_cd - dt)
             self.energy_delay = max(0, self.energy_delay - dt)
             self.firing = False
@@ -461,8 +494,13 @@ class VoyageSystems:
         else:
             keys = pygame.key.get_pressed()
             movement = self.read_movement_input(keys)
-            self.move_expedition_player(dt, movement, keys[pygame.K_LSHIFT] or keys[pygame.K_RSHIFT])
+            nitro = self.is_nitro_held(keys) if hasattr(self, "is_nitro_held") else (keys[pygame.K_LSHIFT] or keys[pygame.K_RSHIFT])
+            self.move_expedition_player(dt, movement, nitro)
             self.update_weapons(dt)
+            # Flying directly into the Exterior Launch Gate portal departs to the next section.
+            if (self.player - RestWorld.GATE).length_squared() < 56 ** 2:
+                self.leave_rest()
+                return
         # Training fire collides visually but never calls damage/loot/XP logic here.
         for bullet in self.bullets:
             self.advance_projectile(bullet, dt)
@@ -474,7 +512,7 @@ class VoyageSystems:
         props = self.arena.crates_near(self.player, 1200)
         if self.space_devices:
             self.space_devices.ensure(self)
-            props += self.space_devices.nearby(self.player, 1200)
+            props += self.space_devices.nearby(self.player, 1200, only_hittable=True)
         for bullet in self.bullets:
             self.advance_projectile(bullet, dt)
             if bullet.life <= 0:

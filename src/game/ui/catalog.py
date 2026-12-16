@@ -16,6 +16,81 @@ WHITE=(231,247,255)
 GOLD=(255,221,108)
 MUTED=(130,158,185)
 
+MISSION_INTROS = {
+    "waves": {
+        "title": "HOSTILE WAVES",
+        "role": "COMBAT SECTOR  |  WAVE ASSAULT",
+        "color": (95, 233, 243),
+        "tiles": (
+            ("OBJECTIVE", "CLEAR WAVES", 1.0),
+            ("SCALING", "2-6 WAVES", 0.72),
+            ("THREATS", "ELITE & MINI", 0.80),
+            ("REWARD", "PARTS & XP", 0.75),
+        ),
+        "desc": "Eliminate consecutive waves of hostile fleets to secure the sector. Higher chapters deploy more waves alongside elite formations and rare mini-bosses.",
+    },
+    "anchors": {
+        "title": "RIFT ANCHORS",
+        "role": "COMBAT SECTOR  |  PYLON DESTRUCTION",
+        "color": (224, 102, 255),
+        "tiles": (
+            ("OBJECTIVE", "BREAK ANCHORS", 1.0),
+            ("DEFENSE", "HEAVY ARMOR", 0.85),
+            ("SPAWNS", "CONTINUOUS", 0.90),
+            ("REWARD", "RIFT BONUS", 0.85),
+        ),
+        "desc": "Armored Rift Anchors tear open portals and continuously spawn hostile squads. Shatter every Anchor's shield and core to shut down spawns and clear the sector immediately.",
+    },
+    "beacon": {
+        "title": "CAPTURE BEACONS",
+        "role": "COMBAT SECTOR  |  ZONE CONTROL",
+        "color": (98, 244, 164),
+        "tiles": (
+            ("OBJECTIVE", "HOLD ZONE", 1.0),
+            ("SUPPORT", "4 TURRETS (E)", 0.85),
+            ("DANGER", "HOSTILE SURGE", 0.82),
+            ("REWARD", "BEACON BONUS", 0.88),
+        ),
+        "desc": "Stay inside each Beacon's transmission ring to upload data to 100%. Hold E on the 4 offline Rapid Turrets around each ring to activate fire support while fending off capture surges.",
+    },
+    "bounty": {
+        "title": "BOUNTY HUNT",
+        "role": "COMBAT SECTOR  |  VIP ELIMINATION",
+        "color": (255, 206, 86),
+        "tiles": (
+            ("OBJECTIVE", "KILL VIPS", 1.0),
+            ("GUARDS", "ESCORT SQUAD", 0.78),
+            ("TRACKING", "GOLD MARKER", 0.95),
+            ("REWARD", "2X CREDITS", 1.0),
+        ),
+        "desc": "Track down high-value VIP targets marked with gold rings on your radar. Eliminate all Bounty VIPs to immediately complete the sector and claim massive bonus credits.",
+    },
+    "siege": {
+        "title": "SIEGE SURVIVAL",
+        "role": "COMBAT SECTOR  |  TIMED ENDURANCE",
+        "color": (255, 118, 92),
+        "tiles": (
+            ("OBJECTIVE", "SURVIVE TIMER", 1.0),
+            ("PRESSURE", "NON-STOP", 0.92),
+            ("TACTIC", "KITE & BOOST", 0.85),
+            ("REWARD", "SIEGE BONUS", 0.90),
+        ),
+        "desc": "Endure relentless enemy assaults until the siege countdown hits zero. Use Boost Gates, Turrets, and mobility to stay alive — surviving the full timer purges all remaining hostiles.",
+    },
+    "salvage": {
+        "title": "GOLDEN SALVAGE",
+        "role": "BONUS SECTOR  |  TREASURE CHASE",
+        "color": (255, 220, 92),
+        "tiles": (
+            ("OBJECTIVE", "SHOOT VAULTS", 1.0),
+            ("DANGER", "RED X MIMICS", 0.85),
+            ("SPEED", "FAST DRIFT", 0.80),
+            ("REWARD", "GOLD & PARTS", 1.0),
+        ),
+        "desc": "Chase drifting golden vaults and blast them open for credits and rare ship parts before the timer expires. Never shoot or touch red X Mimics — they detonate instantly!",
+    },
+}
+
 
 class CatalogUI:
     def __init__(self,game):
@@ -116,6 +191,58 @@ class CatalogUI:
             elif data["mode"] in ("fan","melee"):
                 radius=45+math.sin(t*2)*10
                 pygame.draw.arc(surface,data["color"],(center.x-radius,center.y-radius,radius*2,radius*2),.3+t,2.4+t,3)
+        elif key.startswith("mission:"):
+            m_kind = key[8:]
+            info = MISSION_INTROS.get(m_kind, MISSION_INTROS["waves"])
+            col = info["color"]
+            draw_neon_halo(surface, center, col, 86, 120)
+            if m_kind == "anchors":
+                pts = [center + V(46, 0).rotate(i * 60 + t * 28) for i in range(6)]
+                pygame.draw.polygon(surface, (42, 16, 62), pts)
+                pygame.draw.polygon(surface, col, pts, 3)
+                pygame.draw.circle(surface, (118, 198, 255), (round(center.x), round(center.y)), 58, 2)
+                pygame.draw.circle(surface, (255, 220, 255), (round(center.x), round(center.y)), round(14 + 4 * math.sin(t * 5)))
+            elif m_kind == "beacon":
+                r_out = 68
+                pygame.draw.circle(surface, col, (round(center.x), round(center.y)), r_out, 2)
+                sweep = (t * 0.65) % 1.0
+                pygame.draw.circle(surface, (180, 255, 215), (round(center.x), round(center.y)), max(8, round(r_out * sweep)), 1)
+                for ang in (45, 135, 225, 315):
+                    tp = center + V(r_out + 10, 0).rotate(ang)
+                    pygame.draw.rect(surface, (255, 206, 92), (round(tp.x - 6), round(tp.y - 6), 12, 12), 2)
+                pygame.draw.polygon(surface, col, [center + V(0, -18), center + V(12, 8), center + V(-12, 8)], 2)
+            elif m_kind == "bounty":
+                pygame.draw.circle(surface, col, (round(center.x), round(center.y)), 52, 2)
+                pygame.draw.circle(surface, (255, 86, 102), (round(center.x), round(center.y)), 34, 2)
+                for ang in range(0, 360, 90):
+                    a = center + V(22, 0).rotate(ang + t * 35)
+                    b = center + V(66, 0).rotate(ang + t * 35)
+                    pygame.draw.line(surface, col, a, b, 2)
+                pygame.draw.polygon(surface, (255, 240, 180), [center + V(0, -16), center + V(16, 0), center + V(0, 16), center + V(-16, 0)])
+            elif m_kind == "siege":
+                pygame.draw.circle(surface, col, (round(center.x), round(center.y)), 56, 3)
+                hand = center + V(0, -40).rotate(t * 95)
+                pygame.draw.line(surface, WHITE, center, hand, 3)
+                for i in range(6):
+                    ep = center + V(82 - (t * 45 + i * 14) % 45, 0).rotate(i * 60 + t * 18)
+                    pygame.draw.circle(surface, (255, 92, 105), (round(ep.x), round(ep.y)), 5)
+            elif m_kind == "salvage":
+                box = pygame.Rect(round(center.x - 36), round(center.y - 24 + math.sin(t * 3) * 6), 72, 48)
+                pygame.draw.rect(surface, (118, 86, 20), box, border_radius=8)
+                pygame.draw.rect(surface, col, box, 3, border_radius=8)
+                pygame.draw.line(surface, col, (box.left + 8, box.centery), (box.right - 8, box.centery), 2)
+                mx, my = round(center.x + 62), round(center.y - 34)
+                pygame.draw.rect(surface, (130, 26, 34), (mx - 18, my - 14, 36, 28), border_radius=5)
+                pygame.draw.rect(surface, (255, 76, 88), (mx - 18, my - 14, 36, 28), 2, border_radius=5)
+                pygame.draw.line(surface, (255, 195, 195), (mx - 8, my - 6), (mx + 8, my + 6), 3)
+                pygame.draw.line(surface, (255, 195, 195), (mx + 8, my - 6), (mx - 8, my + 6), 3)
+            else:
+                for row in range(3):
+                    for col_i in range(3):
+                        px = center.x + (col_i - 1) * 34 + math.sin(t * 2 + row) * 8
+                        py = center.y + (row - 1) * 30
+                        pts = [(px, py - 10), (px + 9, py + 8), (px - 9, py + 8)]
+                        pygame.draw.polygon(surface, col if row == 0 else (255, 110, 128), pts, 2)
         elif key in UPGRADES:
             self.game.icons.draw(surface,"upgrades",key,center,120+round(math.sin(t*3)*5),angle=math.sin(t)*.15)
             pygame.draw.circle(surface,UPGRADES[key]["color"],center,78,1)
@@ -148,6 +275,8 @@ class CatalogUI:
         return pygame.Rect(45+(index%2)*224,136+(index//2)*92,212,82)
 
     def title(self,key):
+        if key.startswith("mission:"):
+            return MISSION_INTROS.get(key[8:], MISSION_INTROS["waves"])["title"]
         if key in UPGRADES:
             return UPGRADES[key]["name"]
         if key.startswith("ship:"):
@@ -157,6 +286,8 @@ class CatalogUI:
         return ENEMY_TYPES[key[6:]]["name"]
 
     def description(self,key):
+        if key.startswith("mission:"):
+            return MISSION_INTROS.get(key[8:], MISSION_INTROS["waves"])["desc"]
         if key in UPGRADES:
             return UPGRADES[key]["text"]+f" Maximum rank: {UPGRADES[key]['limit']}."
         if key.startswith("ship:"):
@@ -270,8 +401,8 @@ class CatalogUI:
         "crystal": "CRYSTAL CANNON", "plasma": "HOMING PLASMA", "lightning": "ARC CONDUCTOR",
         "hunter": "BLINK ASSASSIN", "leech": "ENERGY DRAINER", "splitter": "CELL SPLITTER",
         "heat_beam": "THERMAL BEAM", "magma": "HAZARD BURNER", "radiation": "RADIATION UNIT",
-        "charge": "SOLAR CHARGER", "shockwave": "SHOCKWAVE TANK", "gravity": "GRAVITY WELL",
-        "stealth": "CLOAK PREDATOR", "jumper": "RIFT TELEPORTER", "singularity": "VOID ARTILLERY",
+        "charge": "SOLAR CHARGER", "shockwave": "SHOCKWAVE TANK", "gravity": "VOID LANCE",
+        "stealth": "CLOAK PREDATOR", "jumper": "RIFT TELEPORTER", "singularity": "VOID SPIRAL",
         "guardian": "AEGIS SENTINEL", "custodian": "MINI BOSS: GUARDIAN",
         "interdictor": "MINI BOSS: INTERDICTOR", "reaver": "MINI BOSS: REAVER",
         "bulwark": "MINI BOSS: BULWARK", "weaver": "MINI BOSS: ION WEAVER",
@@ -281,6 +412,8 @@ class CatalogUI:
     }
 
     def intro_role(self, key):
+        if key.startswith("mission:"):
+            return MISSION_INTROS.get(key[8:], MISSION_INTROS["waves"])["role"]
         if key.startswith("ship:"):
             ship = SHIPS[key[5:]]
             return f"TIER {ship['tier']} WARSHIP  |  {ship['mode'].upper()}"
@@ -292,6 +425,8 @@ class CatalogUI:
         return f"CHAPTER {data['chapter'] + 1}: {CHAPTERS[data['chapter']]['name']}  |  {role}"
 
     def intro_tiles(self, key):
+        if key.startswith("mission:"):
+            return MISSION_INTROS.get(key[8:], MISSION_INTROS["waves"])["tiles"]
         if key.startswith("ship:"):
             ship = SHIPS[key[5:]]
             return (
@@ -322,14 +457,17 @@ class CatalogUI:
             return
         key=self.game.intro_queue[0]
         remaining=len(self.game.intro_queue)
-        accent=(SHIPS[key[5:]]["color"] if key.startswith("ship:") else
+        accent=(MISSION_INTROS.get(key[8:], MISSION_INTROS["waves"])["color"] if key.startswith("mission:") else
+                SHIPS[key[5:]]["color"] if key.startswith("ship:") else
                 self.preview(key).color if key.startswith("boss:") else
                 ENEMY_TYPES[key[6:]]["color"])
         panel=pygame.Rect(100,72,760,486)
         pygame.draw.rect(surface,(9,21,38),panel,border_radius=18)
         pygame.draw.rect(surface,accent,panel,2,border_radius=18)
         # Top classification header bar
-        header_tag="NEW WARSHIP DEPLOYED" if key.startswith("ship:") else "BOSS INTEL" if key.startswith("boss:") else "NEW HOSTILE CONTACT"
+        header_tag=("MISSION BRIEFING" if key.startswith("mission:") else
+                    "NEW WARSHIP DEPLOYED" if key.startswith("ship:") else
+                    "BOSS INTEL" if key.startswith("boss:") else "NEW HOSTILE CONTACT")
         label(surface,header_tag,(panel.x+24,panel.y+22),CYAN,13,False)
         if remaining>1:
             badge=pygame.Rect(panel.right-122,panel.y+15,98,24)
@@ -457,13 +595,18 @@ class CatalogUI:
         pygame.draw.rect(surface,(14,31,48),(623,114,290,482),border_radius=12)
         label(surface,ship["name"],(768,138),ship["color"],19)
         self.animate(surface,"ship:"+key,pygame.Rect(651,150,235,108))
-        label(surface,f"DMG: {game.hull_stat('damage',key):.1f}   RATE: {1/game.hull_stat('fire_delay',key):.2f}/s",(768,268),WHITE,12)
-        label(surface,f"HP: {game.hull_stat('max_health',key)}   ARMOR: {game.hull_stat('armor',key)}",(768,288),WHITE,12)
-        label(surface,f"SPEED: {game.hull_stat('move_speed',key):.0f}",(768,308),WHITE,12)
+        label(surface,f"DMG: {game.hull_stat('damage',key):.1f}   RATE: {1/game.hull_stat('fire_delay',key):.2f}/s",(768,264),WHITE,12)
+        label(surface,f"HP: {game.hull_stat('max_health',key)}   ARMOR: {game.hull_stat('armor',key)}",(768,282),WHITE,12)
+        label(surface,f"SPEED: {game.hull_stat('move_speed',key):.0f}   CRIT: {game.hull_stat('crit_chance',key)*100:.1f}% ({game.hull_stat('crit_damage',key)*100:.0f}%)",(768,299),WHITE,11)
+        from game.systems.heavy_weapons import HEAVY_SPECS
+        heavy=HEAVY_SPECS[key]
+        cost_txt=f"{heavy['cost']}+ EN" if key=="lance" else f"{heavy['cost']} EN"
+        label(surface,f"RMB: {heavy['name']} ({cost_txt}, {heavy['cooldown']:g}s)",(768,316),GOLD,10)
         ranks=tuning_ranks(ship,game.profile["tuning"].get(key,{}))
         limit=tuning_limit(ship)
         if key=="falcon":
             label(surface,"STARTER HULL (UNLOCKED)",(768,382),CYAN,12)
+        cheat_free = bool(getattr(game, "cheat_enabled", False))
         for index,kind in enumerate(PART_TYPES if key!="falcon" else ()):
             x=674+index*94
             part=f"{key}:{kind}"
@@ -473,21 +616,23 @@ class CatalogUI:
             game.icons.draw(surface,"components",part,(x,356),54)
             label(surface,{"chassis":"HULL","weapon":"WEAPON","core":"CORE"}[kind],(x,390),TUNING[kind]["color"],11)
             maxed=unlocked and rank>=limit
-            label(surface,str(amount) if maxed else f"{amount}/{need}",(x,409),CYAN if maxed or amount>=need else (255,140,133),14)
+            label(surface,str(amount) if maxed else f"{amount}/{need}",(x,409),CYAN if cheat_free or maxed or amount>=need else (255,140,133),14)
             label(surface,(f"MAX {limit}" if rank>=limit else f"RANK {rank}/{limit}" if unlocked else f"MISSING {max(0,1-amount)}"),(x,427),MUTED,10)
             if unlocked and key!="falcon":
-                game.button(surface,pygame.Rect(x-41,442,83,26),"TUNE +",TUNING[kind]["color"],True,
-                            enabled=amount>=need and rank<limit)
-        if parent_locked:
+                game.button(surface,pygame.Rect(x-41,442,83,26),"UPGRADE",TUNING[kind]["color"],True,
+                            enabled=(cheat_free or amount>=need) and rank<limit)
+        if cheat_free and key != "falcon":
+            label(surface, "CHEAT ACTIVE: FREE UNLOCK & UPGRADE", (768, 486), GOLD, 10)
+        elif parent_locked:
             label(surface, f"Need {SHIPS[parent]['name']} to unlock", (768, 486), (255, 130, 120), 12)
         elif unlocked and key != "falcon":
             label(surface, "PART COST = NEXT RANK", (768, 486), GOLD, 11)
         if not unlocked:
-            game.button(surface, pygame.Rect(634, 504, 146, 36), "UNLOCK", GOLD, True, enabled=not parent_locked)
+            game.button(surface, pygame.Rect(634, 504, 146, 36), "UNLOCK", GOLD, True, enabled=cheat_free or not parent_locked)
             game.button(surface, pygame.Rect(788, 504, 114, 36), "TRIAL", CYAN, True)
         else:
             game.button(surface, pygame.Rect(686, 504, 164, 36), "TRIAL", CYAN, True)
-        wrapped(surface,"Hull: HP & armor. Weapon: damage & rate. Core: speed & energy regen.",(638,548),262,MUTED,10,3)
+        wrapped(surface,"Hull: HP & armor. Weapon: damage & crit dmg. Core: speed, crit & energy regen.",(638,548),262,MUTED,10,3)
         game.button(surface,pygame.Rect(42,564,170,34),"BACK",small=True)
         wrapped(surface,game.workshop_status or "Follow the evolution branches to unlock ships. Use TRIAL to test any ship.",(226,556),384,GOLD,11,3)
 

@@ -112,7 +112,8 @@ class CommerceUI:
 
     def entries(self):
         g=self.g
-        if g.station_vendor<3:
+        is_parts=getattr(g,"station_vendor_kind","parts" if g.station_vendor<4 else "merchant")=="parts"
+        if is_parts:
             g.shop_tab="parts"
             return [f"offer:{i}" for i,offer in enumerate(g.station_offers) if offer["vendor"]==g.station_vendor]
         if g.shop_tab=="parts":g.shop_tab="serums"
@@ -145,7 +146,9 @@ class CommerceUI:
     def shop(self,surface):
         g=self.g;entries=self.sync()
         pygame.draw.rect(surface,(10,24,42),(36,40,888,568),border_radius=16)
-        label(surface,("ENGINEER","SALVAGE BROKER","CORE DEALER","EXPEDITION MERCHANT")[g.station_vendor],(480,78),CYAN,28)
+        fallback_titles=("ENGINEER","SALVAGE BROKER","CORE DEALER","PARTS TRADER","EXPEDITION MERCHANT")
+        vendor_title=getattr(g,"station_vendor_name",fallback_titles[min(4,max(0,g.station_vendor))])
+        label(surface,vendor_title,(480,78),CYAN,28)
         label(surface,f"CREDITS: {g.wallet():,} - SELECT, INSPECT, BUY",(480,111),GOLD,13)
         for key,rect in g.shop_tabs().items():
             g.button(surface,rect,{"parts":"SHIP PARTS","serums":"SERUMS","equipment":"EQUIPMENT"}[key],GOLD if g.shop_tab==key else CYAN,True)

@@ -17,11 +17,31 @@ class LoadoutUI:
 
     def hotbar_rect(self):
         w,h=self.world_size()
-        return pygame.Rect((w-480)//2,h-83,480,55)
+        s=self.hud_scale_factor() if hasattr(self,"hud_scale_factor") else 1.0
+        slot=max(34,round(48*s))
+        gap=max(4,round(6*s))
+        total=slot*9+gap*8
+        skill_sz=max(38,round(54*s))
+        skill_gap=max(8,round(12*s))
+        combined=total+skill_gap+skill_sz
+        left=max(round(14*s),(w-combined)//2)
+        return pygame.Rect(left,h-round(30*s)-slot-round(5*s),total,slot+round(7*s))
+
+    def skill_slot_rect(self):
+        base=self.hotbar_rect()
+        s=self.hud_scale_factor() if hasattr(self,"hud_scale_factor") else 1.0
+        slot=max(34,round(48*s))
+        skill_sz=max(38,round(54*s))
+        skill_gap=max(8,round(12*s))
+        y=base.y-(skill_sz-slot)//2
+        return pygame.Rect(base.right+skill_gap,y,skill_sz,skill_sz)
 
     def quick_slot_rect(self,index):
         base=self.hotbar_rect()
-        return pygame.Rect(base.x+index*54,base.y,48,48)
+        s=self.hud_scale_factor() if hasattr(self,"hud_scale_factor") else 1.0
+        slot=max(34,round(48*s))
+        gap=max(4,round(6*s))
+        return pygame.Rect(base.x+index*(slot+gap),base.y,slot,slot)
 
     def inventory_rect(self):
         w,h=self.world_size()
@@ -39,20 +59,81 @@ class LoadoutUI:
         return pygame.Rect(panel.x+16+index%3*176,panel.y+79+index//3*135,164,124)
 
     def draw_hotbar(self,surface):
-        if not self.has_run:
+        if not self.has_run and not getattr(self,"in_trial",False):
             return
         self.clean_loadout()
+        s=self.hud_scale_factor() if hasattr(self,"hud_scale_factor") else 1.0
+        f_sz=max(8,round(10*s))
+        icon_sz=max(20,round(30*s))
         for index,key in enumerate(self.extra["hotbar"]):
             rect=self.quick_slot_rect(index)
-            pygame.draw.rect(surface,(10,25,42),rect,border_radius=7)
-            pygame.draw.rect(surface,GOLD if self.bind_slot==index else (72,107,135),rect,1,border_radius=7)
-            binding=pygame.key.name(self.extra["bindings"][index]).upper()
-            label(surface,binding,(rect.x+7,rect.y+7),GOLD,10)
+            pygame.draw.rect(surface,(10,25,42),rect,border_radius=max(4,round(7*s)))
+            pygame.draw.rect(surface,(72,107,135),rect,1,border_radius=max(4,round(7*s)))
+            label(surface,str(index+1),(rect.x+round(7*s),rect.y+round(7*s)),GOLD,f_sz)
             if key:
-                draw_item(surface,key,rect.center,30,self.elapsed)
-                label(surface,self.extra["items"].get(key,0),(rect.right-8,rect.bottom-8),WHITE,10)
-        if self.bind_slot is not None:
-            label(surface,"PRESS A NEW KEY (ESC: CANCEL)",(self.hotbar_rect().centerx,self.hotbar_rect().y-13),GOLD,12)
+                draw_item(surface,key,rect.center,icon_sz,self.elapsed)
+                label(surface,self.extra["items"].get(key,0),(rect.right-round(8*s),rect.bottom-round(8*s)),WHITE,f_sz)
+        self.draw_skill_slot(surface,s)
+
+    def draw_skill_slot(self,surface,s=1.0):
+        """RPG-style RMB Heavy Skill slot beside the quick-use hotbar with icon, corner timer & descending dim curtain."""
+        from game.entities.ships import SHIPS
+        from game.systems.heavy_weapons import HEAVY_SPECS, heavy_cost, draw_heavy_skill_icon
+        rect=self.skill_slot_rect()
+        rad=max(5,round(8*s))
+        ship=SHIPS[self.ship_id]
+        spec=HEAVY_SPECS[self.ship_id]
+        cost=heavy_cost(self)
+        cd=max(0.0,getattr(self,"heavy_cooldown",0.0))
+        max_cd=max(0.1,getattr(self,"heavy_max_cooldown",spec["cooldown"]))
+        active_tag=""
+        active_col=ship["color"]
+        if getattr(self,"lance_zone",None) is not None:
+            active_tag="HOLD";active_col=(255,148,68)
+        elif getattr(self,"prism_drag",None) is not None:
+            active_tag="DRAG";active_col=(100,224,255)
+        elif self.ship_id=="reaper" and getattr(self,"reaper_demon_time",0.0)>0:
+            active_tag=f"{self.reaper_demon_time:.0f}s";active_col=(255,62,96)
+        elif self.ship_id=="titan" and getattr(self,"titan_salvo_left",0)>0:
+            active_tag=str(self.titan_salvo_left);active_col=(196,136,255)
+        elif self.ship_id=="aegis" and getattr(self,"aegis_haste_time",0.0)>0:
+            active_tag=f"{self.aegis_haste_time:.1f}";active_col=(105,195,255)
+        enough_en=bool((getattr(self,"cheat_enabled",False) and getattr(self,"god_mode",False)) or (not self.energy_lock and self.energy>=cost))
+        ready=cd<=0.01 and enough_en
+        # Slot background
+        pygame.draw.rect(surface,(12,26,44) if ready or active_tag else (9,18,32),rect,border_radius=rad)
+        # Skill vector icon
+        icon_col=active_col if active_tag else (ship["color"] if ready else tuple(max(55,c//2) for c in ship["color"]))
+        draw_heavy_skill_icon(surface,rect.inflate(-round(6*s),-round(6*s)),self.ship_id,icon_col)
+        # RPG cooldown descending dim overlay (fades down as skill recharges)
+        if cd>0.01:
+            ratio=max(0.0,min(1.0,cd/max_cd))
+            shade_h=max(2,round(rect.height*ratio))
+            overlay=pygame.Surface((rect.width,shade_h),pygame.SRCALPHA)
+            overlay.fill((3,8,18,195))
+            surface.blit(overlay,(rect.x,rect.y))
+            edge_y=rect.y+shade_h
+            if rect.y<edge_y<rect.bottom:
+                pygame.draw.line(surface,(115,220,255),(rect.x+2,edge_y),(rect.right-2,edge_y),2)
+        elif not enough_en and not active_tag:
+            overlay=pygame.Surface(rect.size,pygame.SRCALPHA)
+            overlay.fill((6,14,28,135))
+            surface.blit(overlay,rect.topleft)
+        # Outer glowing RPG frame
+        border_col=active_col if active_tag else (GOLD if ready else (64,90,118))
+        pygame.draw.rect(surface,border_col,rect,2 if (ready or active_tag) else 1,border_radius=rad)
+        # Top-left keybind ("RMB")
+        f_small=max(8,round(9*s))
+        label(surface,"RMB",(rect.x+round(13*s),rect.y+round(8*s)),GOLD if ready or active_tag else MUTED,f_small)
+        # Top-right cooldown or active countdown
+        if cd>0.01:
+            cd_txt=f"{cd:.1f}" if cd<10 else f"{int(cd+0.99)}"
+            label(surface,cd_txt,(rect.right-round(13*s),rect.y+round(9*s)),WHITE,max(9,round(11*s)))
+        elif active_tag:
+            label(surface,active_tag,(rect.right-round(14*s),rect.y+round(9*s)),WHITE,max(8,round(10*s)))
+        # Bottom-right energy cost
+        cost_txt=f"{cost}+" if self.ship_id=="lance" else str(cost)
+        label(surface,cost_txt,(rect.right-round(11*s),rect.bottom-round(8*s)),CYAN if enough_en else (255,112,112),f_small)
 
     def draw_inventory(self,surface):
         self.commerce.inventory(surface)
@@ -110,9 +191,9 @@ class LoadoutUI:
             if (p-self.drag_start).length_squared()>=8**2:
                 self.drag_item=self.drag_candidate
             return True
-        if event.type==pygame.MOUSEBUTTONUP and event.button==1:
+        if event.type==pygame.MOUSEBUTTONUP:
             self.card_panels.capture=False
-            if self.drag_candidate:
+            if event.button==1 and self.drag_candidate:
                 p=self.mouse_position(event.pos)
                 if self.drag_item and self.extra["items"].get(self.drag_item,0):
                     destination=next((i for i in range(9) if self.quick_slot_rect(i).collidepoint(p)),None)
@@ -127,48 +208,30 @@ class LoadoutUI:
                 self.drag_item=None
                 self.drag_candidate=self.drag_origin=self.drag_start=None
                 return True
-        if self.bind_slot is not None and event.type==pygame.KEYDOWN:
-            if event.key==pygame.K_ESCAPE:
-                self.bind_slot=None
-                return True
-            reserved=(pygame.K_w,pygame.K_a,pygame.K_s,pygame.K_d,pygame.K_b,pygame.K_e,pygame.K_h,pygame.K_c,pygame.K_u,
-                      pygame.K_F1,pygame.K_F11,pygame.K_SPACE,pygame.K_LSHIFT,pygame.K_RSHIFT,
-                      pygame.K_UP,pygame.K_DOWN,pygame.K_LEFT,pygame.K_RIGHT)
-            if event.key not in reserved and 1<=event.key<=2**31-1:
-                keys=self.extra["bindings"]
-                old=keys[self.bind_slot]
-                if event.key in keys:
-                    keys[keys.index(event.key)]=old
-                keys[self.bind_slot]=event.key
-                self.bind_slot=None
-            else:
-                self.notice("THIS KEY IS RESERVED FOR SHIP CONTROLS")
-            return True
         if event.type==pygame.KEYDOWN:
+            fixed_slots=(pygame.K_1,pygame.K_2,pygame.K_3,pygame.K_4,pygame.K_5,pygame.K_6,pygame.K_7,pygame.K_8,pygame.K_9)
+            keypad_slots=(pygame.K_KP1,pygame.K_KP2,pygame.K_KP3,pygame.K_KP4,pygame.K_KP5,pygame.K_KP6,pygame.K_KP7,pygame.K_KP8,pygame.K_KP9)
+            slot_idx=(fixed_slots.index(event.key) if event.key in fixed_slots else
+                      keypad_slots.index(event.key) if event.key in keypad_slots else None)
             if (self.info_panel=="inventory" and self.inventory_tab=="items" and self.inventory_selected in ITEMS
-                    and pygame.K_1<=event.key<=pygame.K_9):
-                self.assign_item(event.key-pygame.K_1,self.inventory_selected)
+                    and slot_idx is not None):
+                self.assign_item(slot_idx,self.inventory_selected)
                 return True
-            if event.key in self.extra["bindings"]:
-                slot=self.extra["bindings"].index(event.key)
-                self.use_item(self.extra["hotbar"][slot])
+            if slot_idx is not None:
+                self.use_item(self.extra["hotbar"][slot_idx])
                 return True
             if self.info_panel=="inventory" and event.key in (pygame.K_PAGEUP,pygame.K_PAGEDOWN):
                 self.inventory_page=max(0,self.inventory_page+(-1 if event.key==pygame.K_PAGEUP else 1))
                 return True
         p=self.mouse_position(getattr(event,"pos",None))
-        if event.type==pygame.MOUSEBUTTONDOWN:
+        if self.info_panel=="inventory" and event.type==pygame.MOUSEBUTTONDOWN and event.button==1:
             for index in range(9):
                 if self.quick_slot_rect(index).collidepoint(p):
                     self.card_panels.capture=True
-                    if event.button==3:
-                        self.bind_slot=index
-                    elif event.button==1:
-                        key=self.extra["hotbar"][index]
-                        if key and self.extra["items"].get(key,0):
-                            self.drag_candidate=key;self.drag_origin=index;self.drag_start=p.copy()
-                            if self.info_panel=="inventory":
-                                self.inventory_selected=key;self.inventory_tab="items"
+                    key=self.extra["hotbar"][index]
+                    if key and self.extra["items"].get(key,0):
+                        self.drag_candidate=key;self.drag_origin=index;self.drag_start=p.copy()
+                        self.inventory_selected=key;self.inventory_tab="items"
                     return True
         if self.info_panel!="inventory":
             return False
@@ -212,7 +275,8 @@ class LoadoutUI:
         return [key for key in ITEMS if ("SERUM" in ITEMS[key]["name"])==(self.shop_tab=="serums")]
 
     def shop_tabs(self):
-        names=("parts",) if self.station_vendor<3 else ("serums","equipment")
+        is_parts=getattr(self,"station_vendor_kind","parts" if self.station_vendor<4 else "merchant")=="parts"
+        names=("parts",) if is_parts else ("serums","equipment")
         return {name:pygame.Rect(60+index*274,135,264,32) for index,name in enumerate(names)}
 
     def draw_expanded_shop(self,surface):

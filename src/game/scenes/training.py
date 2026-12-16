@@ -3,7 +3,8 @@ import math
 import pygame
 from game.entities.campaign import Enemy
 from game.entities.content import label
-from game.rendering.effects import draw_neon_halo, draw_stun
+from game.rendering.effects import draw_neon_halo, draw_stun, draw_frozen, draw_burn
+from game.systems.status_effects import update_actor_burn, FROZEN_CHILL_DURATION
 
 V = pygame.Vector2
 
@@ -32,6 +33,14 @@ class TrainingDummy(Enemy):
         self.hit_flash = max(0.0, self.hit_flash - dt)
         self.slow_time = max(0.0, self.slow_time - dt)
         self.stun_time = max(0.0, self.stun_time - dt)
+        prev_frozen = getattr(self, "frozen_time", 0.0)
+        if prev_frozen > 0.0:
+            self.frozen_time = max(0.0, prev_frozen - dt)
+            if self.frozen_time <= 0.0:
+                self.frost_chill_time = max(getattr(self, "frost_chill_time", 0.0), FROZEN_CHILL_DURATION)
+        else:
+            self.frost_chill_time = max(0.0, getattr(self, "frost_chill_time", 0.0) - dt)
+        update_actor_burn(self, dt, game)
         self.protected = False
         if self.hp <= 0:
             self.respawn_timer -= dt
@@ -77,6 +86,10 @@ class TrainingDummy(Enemy):
             draw_stun(surface, p, self.radius + 6, self.age)
         if self.slow_time > 0:
             pygame.draw.circle(surface, (130, 225, 255), (round(p.x), round(p.y)), self.radius + 6, 2)
+        if getattr(self, "frozen_time", 0.0) > 0 or getattr(self, "frost_chill_time", 0.0) > 0:
+            draw_frozen(surface, p, self.radius, getattr(self, "frozen_time", 0.0), getattr(self, "frost_chill_time", 0.0))
+        if getattr(self, "burn_time", 0.0) > 0:
+            draw_burn(surface, p, self.radius, self.burn_time, getattr(self, "burn_stacks", 0), self.age)
         label(surface, f"{self.tag} ({self.distance_tag})", p + V(0, -self.radius - 16), col, 11)
         # HP & Armor bar below dummy
         bar_w = self.radius * 2 + 16
@@ -172,12 +185,16 @@ class TrainingWorld:
         pygame.draw.circle(surface, (63, 238, 230), (round(origin.x), round(origin.y)), 32, 1)
         label(surface, "FIRING BAY", (round(origin.x), round(origin.y + 44)), (100, 175, 198), 11)
 
-    def draw_radar(self, surface, player, game=None):
-        frame = pygame.Rect(surface.get_width() - 192, surface.get_height() - 211, 172, 143)
+    def draw_radar(self, surface, player, game=None, ui_scale=1.0):
+        w_box = max(116, round(172 * ui_scale))
+        h_box = max(96, round(143 * ui_scale))
+        margin_r = round(20 * ui_scale)
+        margin_b = round(68 * ui_scale)
+        frame = pygame.Rect(surface.get_width() - w_box - margin_r, surface.get_height() - h_box - margin_b, w_box, h_box)
         layer = pygame.Surface(frame.size, pygame.SRCALPHA)
         pygame.draw.rect(layer, (4, 12, 24, 135), layer.get_rect())
         pygame.draw.rect(layer, (50, 78, 96, 180), layer.get_rect(), 1)
-        scale = min(160 / self.bounds.width, 130 / self.bounds.height)
+        scale = min((w_box - 12) / self.bounds.width, (h_box - 13) / self.bounds.height)
 
         def point(position):
             return V(frame.size) / 2 + (V(position) - V(self.bounds.center)) * scale

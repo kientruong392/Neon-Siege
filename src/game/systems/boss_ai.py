@@ -76,22 +76,22 @@ def prepare_attack(b, g):
     elif s in ("phase_lances","phantom_relay"):
         zone(g,target+aim.rotate(90)*240,35,1.0,.45,color=c,kind="emp")
     elif s=="solar_rail":
-        beam(g,p,aim,c,1250,32,1.5)
+        beam(g,p,aim,c,1250,32,1.5,kind="heat")
     elif s=="triangulated_artillery":
         for i in range(3):
-            zone(g,target+V(130,0).rotate(i*120+30),85,1.45+i*.35,.6,color=c)
+            zone(g,target+V(130,0).rotate(i*120+30),85,1.45+i*.35,.6,color=c,kind="heat")
     elif s=="thermal_broadside":
         for i in (-1,0,1):
-            beam(g,p+aim.rotate(90)*i*125,aim,c,1100,22,1.35+(i+1)*.45)
+            beam(g,p+aim.rotate(90)*i*125,aim,c,1100,22,1.35+(i+1)*.45,kind="heat")
     elif s=="converging_cannons":
         for side in (-1,1):
             origin=p+aim.rotate(90)*side*200
-            beam(g,origin,target-origin,c,1250,25,1.55+side*.12)
+            beam(g,origin,target-origin,c,1250,25,1.55+side*.12,kind="heat")
     elif s=="sunfall_bomb":
         zone(g,target,330,1.65,1.7,color=c,kind="shockwave")
     elif s=="flare_corridor":
         for i in (-2,-1,1,2):
-            beam(g,target+V(i*145,-420),(0,1),c,840,30,1.35+abs(i)*.22)
+            beam(g,target+V(i*145,-420),(0,1),c,840,30,1.35+abs(i)*.22,kind="heat")
     elif s=="photosphere_collapse":
         # Four outer sectors surround, never cover, the blue safe center.
         for i in range(4):
@@ -113,11 +113,25 @@ def prepare_attack(b, g):
 
 
 def update_boss(b, dt, g):
+    from game.systems.status_effects import update_actor_burn, FROZEN_CHILL_DURATION
     real_dt=dt
-    slowed=b.slow_time>0
-    b.slow_time=max(0,b.slow_time-dt)
     b.hit_flash=max(0,b.hit_flash-dt)
     b.age+=dt
+    update_actor_burn(b, dt, g)
+    if b.hp <= 0:
+        return
+    frozen=getattr(b,"frozen_time",0.0)
+    if frozen>0.0:
+        b.frozen_time=max(0.0,frozen-dt)
+        if b.frozen_time <= 0.0:
+            b.frost_chill_time = max(getattr(b, "frost_chill_time", 0.0), FROZEN_CHILL_DURATION)
+        b.slow_time=max(0,b.slow_time-dt)
+        return
+    chill=getattr(b,"frost_chill_time",0.0)
+    if chill>0.0:
+        b.frost_chill_time=max(0.0,chill-dt)
+    slowed=b.slow_time>0 or chill>0.0
+    b.slow_time=max(0,b.slow_time-dt)
     if b.stun_time>0:
         b.stun_time=max(0,b.stun_time-dt)
         return

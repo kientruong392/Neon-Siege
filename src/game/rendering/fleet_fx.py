@@ -9,7 +9,7 @@ WHITE=(235,250,255)
 
 
 def draw_projectile(surface,bullet,camera):
-    key=bullet.source
+    key="hydra" if bullet.source=="hydra_heavy" else "titan" if bullet.source in ("titan_salvo","titan_pellet") else bullet.source
     if key not in SHIPS:return False
     pos=bullet.pos-camera
     if not surface.get_rect().inflate(180,180).collidepoint(pos):return True
@@ -17,9 +17,15 @@ def draw_projectile(surface,bullet,camera):
     side=direction.rotate(90);color=bullet.color
     phase=(3-bullet.life)*12
     if bullet.homing:
-        for i in range(1,5):
-            point=pos-direction*(16+i*9)+side*math.sin(phase-i)*2
-            pygame.draw.circle(surface,tuple(c//(i+2) for c in color),point,max(1,5-i))
+        if bullet.source=="titan_salvo":
+            for i in range(1,7):
+                point=pos-direction*(22+i*10)+side*math.sin(phase-i)*2.6
+                trail_col=(255,196,120) if i<=2 else color
+                pygame.draw.circle(surface,tuple(c//(i+1) for c in trail_col),point,max(2,9-i))
+        else:
+            for i in range(1,5):
+                point=pos-direction*(14+i*8)+side*math.sin(phase-i)*1.8
+                pygame.draw.circle(surface,tuple(c//(i+2) for c in color),point,max(1,4-i))
         return False
     if bullet.kind=="charged":
         r=bullet.radius+11
@@ -28,7 +34,7 @@ def draw_projectile(surface,bullet,camera):
         return False
     radius=max(3,bullet.radius)
     if key=="titan":
-        # Solid round laser bolts, separate from the central hitscan beam.
+        # Solid round laser bolts (shared by primary side bolts and skill rapid-fire nose orbs).
         # Short circular afterimages preserve the silhouette at any heading.
         for index in (3,2,1):
             point=pos-direction*(index*radius*.8)
